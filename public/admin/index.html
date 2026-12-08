@@ -44,7 +44,10 @@
         <label>Upload cover photo <input type="file" data-photo="cover" accept="image/*"></label>
         <label>Category display names <textarea name="categoryLabels" placeholder="long-dresses = Long Dresses"></textarea><small>Use one category URL name and display name per line, separated by =.</small></label>
         <label class="check"><input type="checkbox" name="published"> Publish storefront</label>
-        <button class="primary" type="submit">Save shop settings</button>
+        <div class="admin-actions">
+          <button class="primary" type="submit">Save shop settings</button>
+          <button type="button" id="clear-shop-images" class="danger">Remove all product images</button>
+        </div>
       </form>
       <p><a id="manage-shops" href="/platform-admin/">Platform admin ↗</a></p>
     </section>
@@ -56,7 +59,15 @@
     <section id="dashboard" class="admin-layout" data-admin-panel hidden>
       <aside class="panel">
         <h2>Products</h2><button id="new-product" type="button" hidden>Add product</button>
-        <label>Find a product <input id="search" type="search"></label>
+        <div class="admin-filter-row">
+          <label>Find a product <input id="search" type="search" placeholder="Search by name…"></label>
+          <label>Filter <select id="status-filter">
+            <option value="all">All products</option>
+            <option value="listed">Listed</option>
+            <option value="hidden">Hidden</option>
+            <option value="no-image">Missing photos</option>
+          </select></label>
+        </div>
         <div id="list"></div>
       </aside>
       <form id="editor" class="panel" hidden>
@@ -75,7 +86,13 @@
         <p>Set each colour’s swatch and matching photo. Changing a swatch updates the colour selector. Changing the photo updates the image shoppers see.</p>
         <p class="maknoon-priority-help" hidden>Choose the main image shown on the product card, then use the arrows to put the most popular colours first. The selected main colour is always displayed first.</p>
         <div id="variants"></div>
-        <div class="admin-actions"><button type="button" id="add-colour">Add colour</button><button type="button" id="delete-product" hidden>Delete product</button><button class="primary" type="submit">Save product</button></div>
+        <div class="admin-actions">
+          <button type="button" id="add-colour">Add colour</button>
+          <button type="button" id="clear-product-images" class="danger">Remove all images</button>
+          <button type="button" id="duplicate-product" hidden>Duplicate</button>
+          <button type="button" id="delete-product" class="danger" hidden>Delete product</button>
+          <button class="primary" type="submit">Save product</button>
+        </div>
       </form>
     </section>
     <section class="panel assistant-panel" id="whatsapp-assistant" data-admin-panel hidden>
@@ -156,8 +173,11 @@
       <div class="admin-fields">
         <label>Colour name <input name="colour" required maxlength="60"></label>
         <label>Swatch <input name="swatch" type="color"></label>
-        <label class="wide">Photo URL <input name="image" required maxlength="500"></label>
-        <label class="wide" data-upload hidden>Upload photo <input type="file" accept="image/*"></label>
+        <label class="wide">Photo URL <input name="image" maxlength="500" placeholder="Upload a photo or paste an HTTPS URL"></label>
+        <div class="wide variant-photo-actions" data-upload hidden>
+          <label>Upload photo <input type="file" accept="image/*"></label>
+          <button type="button" data-clear-photo>Remove photo</button>
+        </div>
       </div>
       <button type="button" class="remove">Remove</button>
       <div class="variant-priority" data-priority hidden>

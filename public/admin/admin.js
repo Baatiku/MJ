@@ -5,11 +5,7 @@ import { assistantPanel } from './whatsapp-assistant.js';
 import { statusPhotos } from './status-photos.js';
 
 const shopSlug = /^\/manage\/([a-z0-9-]+)\/?$/.exec(location.pathname)?.[1];
-const maknoonAdmin = !shopSlug || shopSlug === 'maknoon-jamil';
-if (maknoonAdmin) {
-  document.body.setAttribute('data-maknoon-admin', '');
-  document.querySelector('.maknoon-priority-help').hidden = false;
-}
+document.querySelector('.maknoon-priority-help').hidden = false;
 const endpoint = shopSlug ? '/api/shop-catalog?shop=' + shopSlug : '/api/admin';
 const find = (selector) => document.querySelector(selector);
 const login = find('#login');
@@ -49,6 +45,7 @@ function selectSection() {
 window.addEventListener('hashchange', selectSection);
 let catalog = [];
 let current;
+let isOperator = false;
 
 for (const { id, name } of categories) editor.elements.category.add(new Option(name, id));
 
@@ -64,13 +61,21 @@ async function api(method = 'GET', body) {
 
 function renderList() {
   const query = find('#search').value.trim().toLowerCase();
-  const buttons = catalog.filter(({ name }) => name.toLowerCase().includes(query)).map((product) => {
+  const filter = find('#status-filter')?.value || 'all';
+  const buttons = catalog.filter((product) => {
+    if (!product.name.toLowerCase().includes(query)) return false;
+    if (filter === 'listed') return !product.hidden;
+    if (filter === 'hidden') return product.hidden;
+    if (filter === 'no-image') return product.variants.some((v) => !v.image);
+    return true;
+  }).map((product) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = product.name;
     button.setAttribute('aria-current', String(product.id === current?.id));
     const status = document.createElement('small');
-    status.textContent = product.hidden ? 'Hidden' : product.available ? 'Listed · Available' : 'Listed · Unavailable';
+    const missing = product.variants.filter((v) => !v.image).length;
+    status.textContent = (product.hidden ? 'Hidden' : product.available ? 'Listed · Available' : 'Listed · Unavailable') + (missing ? ` · ${missing} no photo` : '');
     button.append(status);
     button.onclick = () => {
       openProduct(product);
@@ -88,11 +93,11 @@ function addColour(variant) {
   const photo = row.querySelector('img');
   row.querySelector('[name=colour]').value = variant.name;
   row.querySelector('[name=swatch]').value = variant.swatch;
-  image.value = variant.image;
+  image.value = variant.image || '';
   function updatePhoto() {
     const value = image.value.trim();
     if (/^(https:\/\/|\/(?:images|previews|shop-media)\/)/.test(value)) photo.src = value;
-    else photo.removeAttribute('src');
+    else photo.src = '/brand/shop-mark.svg';
   }
   updatePhoto();
   image.onchange = updatePhoto;
@@ -100,21 +105,24 @@ function addColour(variant) {
     const upload = row.querySelector('[data-upload]');
     upload.hidden = false;
     upload.querySelector('input').onchange = (event) => uploadPhoto(event.target, image, updatePhoto);
+    row.querySelector('[data-clear-photo]').onclick = () => {
+      image.value = '';
+      updatePhoto();
+      notice.textContent = 'Photo removed. Save product to apply.';
+    };
   }
   row.querySelector('.remove').onclick = () => {
     if (variants.children.length > 1) row.remove();
     else notice.textContent = 'Keep at least one colour.';
   };
-  if (maknoonAdmin) {
-    const priority = row.querySelector('[data-priority]');
-    priority.hidden = false;
-    priority.querySelector('[data-up]').onclick = () => {
-      if (row.previousElementSibling) variants.insertBefore(row, row.previousElementSibling);
-    };
-    priority.querySelector('[data-down]').onclick = () => {
-      if (row.nextElementSibling) variants.insertBefore(row.nextElementSibling, row);
-    };
-  }
+  const priority = row.querySelector('[data-priority]');
+  priority.hidden = false;
+  priority.querySelector('[data-up]').onclick = () => {
+    if (row.previousElementSibling) variants.insertBefore(row, row.previousElementSibling);
+  };
+  priority.querySelector('[data-down]').onclick = () => {
+    if (row.nextElementSibling) variants.insertBefore(row.nextElementSibling, row);
+  };
   variants.append(row);
 }
 
@@ -124,11 +132,12 @@ function openProduct(product) {
   editor.elements.customCategory.value = product.category || '';
   editor.elements.position.value = product.position ?? 0;
   find('#delete-product').hidden = !shopSlug || !product.revision;
+  find('#duplicate-product').hidden = !shopSlug || !product.revision;
   for (const field of ['name', 'price', 'category', 'description']) editor.elements[field].value = product[field] ?? '';
   for (const field of ['hidden', 'available']) editor.elements[field].checked = product[field];
   variants.replaceChildren();
   product.variants.forEach(addColour);
-  if (maknoonAdmin) variants.firstElementChild?.querySelector('[data-default]')?.setAttribute('checked', '');
+  variants.firstElementChild?.querySelector('[data-default]')?.setAttribute('checked', '');
   editor.hidden = false;
   renderList();
 }
@@ -138,6 +147,11 @@ async function load() {
     const data = await api();
     if (data.migrated) { location.replace(data.migrated); return; }
     catalog = data.products;
+    isOperator = data.isOperator === true;
+    if (isOperator) {
+      find('#manage-shops').href = '/platform-admin/';
+      find('#manage-shops').textContent = 'Platform admin ↗';
+    }
     if (shopSlug) renderSettings(data);
     else numberForm.elements.orderNumber.value = displayWhatsAppNumber(data.orderNumber);
     sectionNav.hidden = settings.hidden = find('#logout').hidden = false;
@@ -204,6 +218,11 @@ login.onsubmit = (event) => {
 };
 find('#logout').onclick = async () => {
   try {
+    if (isOperator) {
+      await fetch('/api/admin', { method: 'DELETE' });
+      location.assign('/platform-admin/');
+      return;
+    }
     if (shopSlug) {
       const response = await fetch('/api/workspaces', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout' })
@@ -221,6 +240,7 @@ find('#logout').onclick = async () => {
   } catch (error) { notice.textContent = error.message; }
 };
 find('#search').oninput = renderList;
+find('#status-filter').onchange = renderList;
 find('#add-colour').onclick = () => {
   if (variants.children.length >= 32) {
     notice.textContent = 'A product can have up to 32 colours.';
@@ -234,10 +254,8 @@ editor.onsubmit = (event) => {
   submit(editor, async () => {
     const edited = current;
     const ordered = Array.from(variants.children);
-    if (maknoonAdmin) {
-      const chosen = ordered.find((row) => row.querySelector('[data-default]').checked);
-      if (chosen) ordered.unshift(...ordered.splice(ordered.indexOf(chosen), 1));
-    }
+    const chosen = ordered.find((row) => row.querySelector('[data-default]')?.checked);
+    if (chosen) ordered.unshift(...ordered.splice(ordered.indexOf(chosen), 1));
     const product = {
       ...edited,
       name: editor.elements.name.value,
@@ -328,6 +346,47 @@ find('#new-product').onclick = () => {
     variants: [{ id: crypto.randomUUID(), name: '', swatch: '#555555', image: '' }] });
   editor.scrollIntoView({ block: 'start' });
   editor.elements.name.focus();
+};
+
+find('#clear-product-images').onclick = () => {
+  if (!current || !window.confirm('Remove all photos from this product? Click Save product afterwards to apply.')) return;
+  for (const row of variants.children) {
+    row.querySelector('[name=image]').value = '';
+    row.querySelector('img').src = '/brand/shop-mark.svg';
+  }
+  notice.textContent = 'All photos cleared for this product. Upload new photos or click Save product.';
+};
+
+find('#clear-shop-images').onclick = async () => {
+  if (!shopSlug || !window.confirm('Remove ALL existing product images from this shop so you can upload your own?')) return;
+  notice.textContent = 'Removing all product images…';
+  try {
+    const result = await api('PUT', { action: 'clear-all-images' });
+    catalog = result.products;
+    if (current) {
+      const updated = catalog.find(({ id }) => id === current.id);
+      if (updated) openProduct(updated);
+      else editor.hidden = true;
+    }
+    renderList();
+    statusPhotos.update(catalog);
+    notice.textContent = 'All existing product images removed. You can now upload your own photos.';
+  } catch (error) { notice.textContent = error.message; }
+};
+
+find('#duplicate-product').onclick = () => {
+  if (!current || !shopSlug) return;
+  const copy = {
+    ...current,
+    id: '',
+    revision: 0,
+    name: (current.name + ' (Copy)').slice(0, 100),
+    position: Math.min(100000, (catalog.at(-1)?.position ?? 0) + 10),
+    variants: current.variants.map((variant) => ({ ...variant, id: crypto.randomUUID() }))
+  };
+  openProduct(copy);
+  editor.elements.name.focus();
+  notice.textContent = 'Duplicated product. Edit details and click Save product.';
 };
 
 find('#delete-product').onclick = async () => {

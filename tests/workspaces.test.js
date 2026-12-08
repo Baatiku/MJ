@@ -263,3 +263,86 @@ test('D1 owner invites are single-use and storefront writes are isolated', async
   assert.equal((await api({ action: 'login', email: 'a@example.com', password: 'a newer owner password' })).status, 200);
   sql.close();
 });
+
+test('single-client platform admin can bootstrap all 3 brands, clear images, edit titles/colours, and manage shops', async () => {
+  const sql = new DatabaseSync(':memory:');
+  for (const file of ['0001_catalog.sql', '0002_workspaces.sql', '0003_shop_catalogs.sql']) {
+    sql.exec(readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8'));
+  }
+  const db = {
+    prepare(statement) {
+      const query = sql.prepare(statement);
+      const bind = (...values) => {
+        const args = values.map((value) => value instanceof ArrayBuffer ? new Uint8Array(value) : value);
+        return ({
+          first: async () => query.get(...args),
+          all: async () => ({ results: query.all(...args) }),
+          run: async () => query.run(...args)
+        });
+      };
+      return { ...bind(), bind };
+    },
+    async batch(statements) {
+      sql.exec('BEGIN');
+      try {
+        const results = [];
+        for (const statement of statements) results.push(await statement.all());
+        sql.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sql.exec('ROLLBACK');
+        throw error;
+      }
+    }
+  };
+  const env = { CATALOG_DB: db, ADMIN_PASSWORD: 'operator-password', SHOP_PASSWORD_PEPPER: 'test-pepper-at-least-32-characters' };
+  const origin = 'https://shop.example';
+  const call = (path, body, cookie, method) => worker.fetch(new Request(origin + path, {
+    method: method || (body ? 'POST' : 'GET'), headers: { Origin: origin, Cookie: cookie || '' },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  }), env);
+  const session = (response) => response.headers.get('set-cookie').split(';')[0];
+  const admin = session(await call('/api/admin', { password: env.ADMIN_PASSWORD }));
+
+  const boot = await call('/api/workspaces', { action: 'bootstrap-single-client' }, admin);
+  assert.equal(boot.status, 201);
+  const platform = await (await call('/api/workspaces?platform=1', null, admin)).json();
+  assert.equal(platform.shops.length, 3);
+  assert.equal(platform.owners.length, 1);
+
+  const cleared = await call('/api/shop-catalog?shop=maknoon-jamil', { action: 'clear-all-images' }, admin, 'PUT');
+  assert.equal(cleared.status, 200);
+  const clearedData = await cleared.json();
+  assert.ok(clearedData.products.every((p) => p.variants.every((v) => v.image === '')));
+
+  const first = clearedData.products[0];
+  const edited = await call('/api/shop-catalog?shop=maknoon-jamil', {
+    action: 'save-product',
+    product: {
+      ...first,
+      name: 'Custom Client Abaya',
+      description: 'Updated description by client.',
+      variants: [{ id: first.variants[0].id, name: 'Midnight Blue', swatch: '#123456', image: '' }]
+    }
+  }, admin, 'PUT');
+  assert.equal(edited.status, 200);
+
+  const maknoonAfter = await (await call('/api/shop-catalog?shop=maknoon-jamil', null, admin)).json();
+  assert.equal(maknoonAfter.isOperator, true);
+  assert.equal(maknoonAfter.products[0].name, 'Custom Client Abaya');
+  assert.equal(maknoonAfter.products[0].variants[0].image, '');
+
+  const created = await call('/api/workspaces', {
+    action: 'platform-create-shop', name: 'New Client Brand', slug: 'new-client-brand', description: 'Fresh', whatsapp: '+2348012345678'
+  }, admin);
+  assert.equal(created.status, 201);
+  const { shop: newShop } = await created.json();
+  assert.equal((await call('/api/workspaces', {
+    action: 'platform-update-shop', id: newShop.id, name: 'New Client Brand', description: 'Live', whatsapp: '+2348012345678', published: true
+  }, admin)).status, 200);
+  assert.equal((await call('/api/workspaces', { action: 'platform-delete-shop', id: newShop.id }, admin)).status, 200);
+  assert.equal((await call('/api/workspaces', {
+    action: 'platform-reset-password', ownerId: platform.owners[0].id, password: 'brand-new-owner-password'
+  }, admin)).status, 200);
+  sql.close();
+});

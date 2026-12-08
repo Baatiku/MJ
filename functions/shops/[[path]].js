@@ -32,8 +32,8 @@ export async function onRequestGet({ request, env, params }) {
     const brand = { ...curatedBrand, ...appearance, name: shop.name, description: shop.description || curatedBrand.description, home, preview, admin: `/manage/${shop.slug}/` };
     if (curatedBrand.cover && brand.cover !== curatedBrand.cover) brand.shareImage = previewImage({ image: brand.cover || catalog[0]?.variants[0]?.image || '' });
     if (shop.slug === 'maknoon-jamil' && brand.cover && brand.cover !== '/previews/maknoon-jamil-square.jpg') brand.shareImage = previewImage({ image: brand.cover });
-    const products = (shop.slug === 'pop-and-petals' ? withCurrentPopPetalsPhotos(catalog)
-      : shop.slug === 'maknoon-jamil' ? withMaknoonPhotoBatch(catalog) : catalog).filter((product) => !product.hidden);
+    const products = (shop.slug === 'pop-and-petals' && !appearance.customCatalog ? withCurrentPopPetalsPhotos(catalog)
+      : shop.slug === 'maknoon-jamil' && !appearance.customCatalog ? withMaknoonPhotoBatch(catalog) : catalog).filter((product) => !product.hidden);
     // All curated shops belong to one proprietor; individual numbers in D1 win.
     const orderNumber = preview ? '' : (shop.whatsapp || (curated ? whatsappNumber : ''));
     if (!variantRoute) return page(storefront(preview ? null : url.origin, products, home, orderNumber, brand));

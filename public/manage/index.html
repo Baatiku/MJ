@@ -16,13 +16,18 @@
   <header class="admin-header"><div><img src="/brand/shop-mark.svg" alt="shop. emblem" width="42" height="42" style="display:inline-block;width:42px;height:42px;vertical-align:middle"><h1 id="manage-heading">Manage your shops</h1></div></header>
   <p id="notice" role="status"></p>
   <form id="platform-sign-in" class="panel" hidden>
-    <h2>Platform operator sign-in</h2>
+    <h2>Admin sign-in</h2>
     <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-    <button type="submit">Sign in</button>
+    <button type="submit" class="primary">Sign in</button>
+  </form>
+  <form id="bootstrap-single-client" class="panel" hidden>
+    <h2>Initialize brand storefronts</h2>
+    <p>Import Maknoon Jamil, Pop &amp; Petals, and Flawless Glow Co into editable workspaces so you can remove existing images, upload your own photos, and edit titles, descriptions, colours, and prices.</p>
+    <button type="submit" class="primary">Set up all 3 brand storefronts</button>
   </form>
   <form id="import-original" class="panel" hidden>
     <h2>Move Maknoon Jamil to its owner dashboard</h2>
-    <label>Registered owner email <input type="email" name="email" required></label>
+    <label>Registered owner email <input name="email" type="email" required></label>
     <p>The existing catalog, number and public links move to the owner’s dashboard. Ask the owner to accept their invite first.</p>
     <button type="submit">Move Maknoon Jamil</button>
   </form>
@@ -43,7 +48,7 @@
     <label>Username or email <input name="identity" autocomplete="username" maxlength="254" required></label>
     <label>Password <input name="password" type="password" autocomplete="current-password" minlength="14" maxlength="128" required></label>
     <button type="submit">Sign in</button>
-    <p><a href="/setup/">Create a free storefront</a></p>
+    <p><a href="/platform-admin/">Platform admin sign-in</a> · <a href="/setup/">Create a free storefront</a></p>
   </form>
   <form id="register" class="panel" hidden>
     <h2>Open your free storefront</h2>
@@ -75,6 +80,13 @@
       </form>
     </div>
   </section>
+  <form id="owner-access" class="panel" hidden>
+    <h2>Owner login &amp; password</h2>
+    <p id="owner-summary"></p>
+    <label>Owner account <select name="ownerId"></select></label>
+    <label>Set new owner password <input type="password" name="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
+    <button type="submit">Update owner password</button>
+  </form>
   <form id="change-password" class="panel" hidden>
     <h2>Change owner password</h2>
     <label>Current password <input type="password" name="currentPassword" autocomplete="current-password" required maxlength="128"></label>

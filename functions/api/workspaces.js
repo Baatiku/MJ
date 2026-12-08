@@ -120,6 +120,134 @@ export async function onRequest({ request, env }) {
       if (tokenHash) await db.prepare('DELETE FROM workspace_sessions WHERE token_hash = ?').bind(tokenHash).run();
       return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
     }
+    if (action === 'bootstrap-single-client') {
+      if (!await adminSessionHash(request, env, now)) return json({ error: 'Platform admin sign-in is required.' }, 403);
+      let owner = await db.prepare('SELECT id, email FROM workspace_owners ORDER BY id LIMIT 1').first();
+      if (!owner) {
+        const ownerEmail = emailAddress(input.email) || 'owner@shop.chatmeup.online';
+        const password = typeof input.password === 'string' && input.password.length >= 14 && input.password.length <= 128
+          ? input.password : randomToken();
+        const ownerId = crypto.randomUUID();
+        const salt = randomToken();
+        const hash = await passwordHash(password, salt, pepper);
+        await db.prepare('INSERT INTO workspace_owners (id,email,password_salt,password_hash) VALUES (?, ?, ?, ?)')
+          .bind(ownerId, ownerEmail, salt, hash).run();
+        owner = { id: ownerId, email: ownerEmail };
+      }
+      const existingMaknoon = await db.prepare('SELECT id FROM storefront_workspaces WHERE slug = ?').bind(originalSlug).first();
+      if (!existingMaknoon) {
+        const [products, whatsapp] = await Promise.all([readCatalog(db), readOrderNumber(db)]);
+        const shopId = crypto.randomUUID();
+        await db.batch([
+          db.prepare('INSERT INTO storefront_workspaces VALUES (?, ?, ?, ?, ?, ?, 1)')
+            .bind(shopId, owner.id, originalSlug, 'Maknoon Jamil', 'Fluid silhouettes and rich colours, from wide-sleeve abayas to softly layered khimars.', whatsapp),
+          db.prepare('INSERT INTO workspace_shop_appearance VALUES (?, ?)').bind(shopId, JSON.stringify({
+            headline: 'Grace in every fold.', cover: '/previews/maknoon-jamil-square.jpg',
+            banner: 'Get a free online store for your business',
+            categoryLabels: Object.fromEntries(categories.map(({ id, name }) => [id, name]))
+          })),
+          ...products.map(({ revision, ...product }, index) => db.prepare('INSERT INTO workspace_shop_products VALUES (?, ?, ?, 1, ?)')
+            .bind(shopId, product.id, JSON.stringify(product), index * 10)),
+          db.prepare('INSERT OR REPLACE INTO catalog_edits VALUES (?, ?, 1)').bind(originalMarker, '{}')
+        ]);
+      }
+      const { results } = await db.prepare("SELECT id,slug,owner_id FROM storefront_workspaces WHERE slug IN ('pop-and-petals','flawless-glow-co')").all();
+      const existing = new Set(results.map(({ slug }) => slug));
+      const statements = [];
+      if (!existing.has('pop-and-petals')) {
+        const id = crypto.randomUUID();
+        statements.push(db.prepare('INSERT INTO storefront_workspaces VALUES (?, ?, ?, ?, ?, ?, 1)')
+          .bind(id, owner.id, 'pop-and-petals', popPetalsBrand.name, popPetalsBrand.description, ''));
+        statements.push(db.prepare('INSERT INTO workspace_shop_appearance VALUES (?, ?)')
+          .bind(id, JSON.stringify(popPetalsBrand)));
+        for (const [index, product] of popPetalsProducts.entries()) statements.push(
+          db.prepare('INSERT INTO workspace_shop_products VALUES (?, ?, ?, 1, ?)')
+            .bind(id, product.id, JSON.stringify({ ...product, hidden: false, available: true }), index * 10));
+      }
+      if (!existing.has('flawless-glow-co')) {
+        const id = crypto.randomUUID();
+        statements.push(db.prepare('INSERT INTO storefront_workspaces VALUES (?, ?, ?, ?, ?, ?, 1)')
+          .bind(id, owner.id, 'flawless-glow-co', flawlessGlowBrand.name, flawlessGlowBrand.description, ''));
+        statements.push(db.prepare('INSERT INTO workspace_shop_appearance VALUES (?, ?)')
+          .bind(id, JSON.stringify(flawlessGlowBrand)));
+        for (const [index, product] of flawlessGlowProducts.entries()) statements.push(
+          db.prepare('INSERT INTO workspace_shop_products VALUES (?, ?, ?, 1, ?)')
+            .bind(id, product.id, JSON.stringify({ ...product, hidden: false, available: true }), index * 10));
+      }
+      if (statements.length) await db.batch(statements);
+      return json({ ok: true, ownerEmail: owner.email, shops: ['maknoon-jamil', 'pop-and-petals', 'flawless-glow-co'] }, 201);
+    }
+    if (action === 'platform-create-shop') {
+      if (!await adminSessionHash(request, env, now)) return json({ error: 'Platform admin sign-in is required.' }, 403);
+      const profile = cleanProfile(input);
+      const slug = input?.slug;
+      if (!profile || typeof slug !== 'string' || slug.length < 3 || slug.length > 48 || !slugPattern.test(slug)) {
+        return json({ error: 'Enter a shop name and a valid URL slug (3–48 lowercase letters, digits or hyphens).' }, 400);
+      }
+      let owner = input.ownerId
+        ? await db.prepare('SELECT id FROM workspace_owners WHERE id = ?').bind(input.ownerId).first()
+        : await db.prepare('SELECT id FROM workspace_owners ORDER BY id LIMIT 1').first();
+      if (!owner) {
+        const ownerId = crypto.randomUUID();
+        const salt = randomToken();
+        const hash = await passwordHash(randomToken(), salt, pepper);
+        await db.prepare('INSERT INTO workspace_owners (id,email,password_salt,password_hash) VALUES (?, ?, ?, ?)')
+          .bind(ownerId, 'owner@shop.chatmeup.online', salt, hash).run();
+        owner = { id: ownerId };
+      }
+      const shop = await db.prepare(`INSERT INTO storefront_workspaces (id,owner_id,slug,name,description,whatsapp,published)
+        VALUES (?,?,?,?,?,?,?) ON CONFLICT(slug) DO NOTHING RETURNING ${select}`)
+        .bind(crypto.randomUUID(), owner.id, slug, profile.name, profile.description, profile.whatsapp, input.published ? 1 : 0).first();
+      return shop ? json({ shop: present(shop) }, 201) : json({ error: 'That shop URL is already taken.' }, 409);
+    }
+    if (action === 'platform-update-shop') {
+      if (!await adminSessionHash(request, env, now)) return json({ error: 'Platform admin sign-in is required.' }, 403);
+      const profile = cleanProfile(input);
+      if (!profile || typeof input?.id !== 'string' || typeof input.published !== 'boolean') {
+        return json({ error: 'Check the shop name, description, WhatsApp number and publish status.' }, 400);
+      }
+      const shop = await db.prepare(`UPDATE storefront_workspaces SET name = ?, description = ?, whatsapp = ?, published = ?
+        WHERE id = ? RETURNING ${select}`)
+        .bind(profile.name, profile.description, profile.whatsapp, Number(input.published), input.id).first();
+      return shop ? json({ shop: present(shop) }) : json({ error: 'Shop not found.' }, 404);
+    }
+    if (action === 'platform-delete-shop') {
+      if (!await adminSessionHash(request, env, now)) return json({ error: 'Platform admin sign-in is required.' }, 403);
+      if (typeof input?.id !== 'string') return json({ error: 'Shop ID is required.' }, 400);
+      const shop = await db.prepare('SELECT id, slug FROM storefront_workspaces WHERE id = ?').bind(input.id).first();
+      if (!shop) return json({ error: 'Shop not found.' }, 404);
+      const statements = [
+        db.prepare('DELETE FROM workspace_shop_products WHERE shop_id = ?').bind(shop.id),
+        db.prepare('DELETE FROM workspace_shop_appearance WHERE shop_id = ?').bind(shop.id),
+        db.prepare('DELETE FROM workspace_shop_media WHERE shop_id = ?').bind(shop.id),
+        db.prepare('DELETE FROM workspace_whatsapp_bindings WHERE shop_id = ?').bind(shop.id),
+        db.prepare('DELETE FROM storefront_workspaces WHERE id = ?').bind(shop.id)
+      ];
+      if (shop.slug === originalSlug) {
+        statements.push(db.prepare('DELETE FROM catalog_edits WHERE id = ?').bind(originalMarker));
+      }
+      await db.batch(statements);
+      return json({ ok: true });
+    }
+    if (action === 'platform-reset-password') {
+      if (!await adminSessionHash(request, env, now)) return json({ error: 'Platform admin sign-in is required.' }, 403);
+      if (typeof input?.ownerId !== 'string' || typeof input?.password !== 'string' || input.password.length < 14 || input.password.length > 128) {
+        return json({ error: 'Use a new password between 14 and 128 characters.' }, 400);
+      }
+      const salt = randomToken();
+      const hash = await passwordHash(input.password, salt, pepper);
+      const [updated] = await db.batch([
+        db.prepare('UPDATE workspace_owners SET password_salt = ?, password_hash = ? WHERE id = ? RETURNING id').bind(salt, hash, input.ownerId),
+        db.prepare('DELETE FROM workspace_sessions WHERE owner_id = ?').bind(input.ownerId)
+      ]);
+      return updated.results?.length ? json({ ok: true }) : json({ error: 'Owner account not found.' }, 404);
+    }
+    if (action === 'revoke-invite') {
+      if (!await adminSessionHash(request, env, now)) return json({ error: 'Platform admin sign-in is required.' }, 403);
+      if (typeof input?.email !== 'string') return json({ error: 'Invite email is required.' }, 400);
+      await db.prepare('DELETE FROM workspace_invites WHERE email = ? AND claimed_by IS NULL').bind(input.email).run();
+      return json({ ok: true });
+    }
     if (action === 'invite') {
       if (!await adminSessionHash(request, env, now)) return json({ error: 'Platform admin sign-in is required.' }, 403);
       const email = emailAddress(input.email);
@@ -266,8 +394,19 @@ export async function onRequest({ request, env }) {
       const canInvite = Boolean(await adminSessionHash(request, env, now));
       if (new URL(request.url).searchParams.get('platform') === '1') {
         if (!canInvite) return json({ error: 'Platform admin sign-in is required.' }, 401);
-        const { results } = await db.prepare(`SELECT ${select} FROM storefront_workspaces ORDER BY slug`).all();
-        return json({ shops: results.map(present), canInvite });
+        const [shopsResult, ownersResult, invitesResult] = await Promise.all([
+          db.prepare(`SELECT w.id,w.slug,w.name,w.description,w.whatsapp,w.published,w.owner_id,
+            (SELECT COUNT(*) FROM workspace_shop_products p WHERE p.shop_id = w.id) AS product_count
+            FROM storefront_workspaces w ORDER BY w.slug`).all(),
+          db.prepare('SELECT id, email FROM workspace_owners ORDER BY email').all(),
+          db.prepare('SELECT email, expires, claimed_by FROM workspace_invites ORDER BY expires DESC LIMIT 20').all()
+        ]);
+        return json({
+          shops: shopsResult.results.map(present),
+          owners: ownersResult.results,
+          invites: invitesResult.results,
+          canInvite
+        });
       }
       if (!session) return json({ error: 'Sign in to continue.', canInvite }, 401);
       const { results } = await db.prepare(`SELECT ${select} FROM storefront_workspaces WHERE owner_id = ? ORDER BY slug`).bind(session.owner_id).all();

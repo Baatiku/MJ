@@ -66,6 +66,13 @@ async function ownsMedia(db, shopId, urls) {
   return true;
 }
 
+async function markCustomCatalog(db, shopId) {
+  const existing = await shopAppearance(db, shopId);
+  if (existing.customCatalog) return;
+  await db.prepare('INSERT INTO workspace_shop_appearance VALUES (?, ?) ON CONFLICT(shop_id) DO UPDATE SET document = excluded.document')
+    .bind(shopId, JSON.stringify({ ...existing, customCatalog: true })).run();
+}
+
 export async function onRequest({ request, env }) {
   if (!['GET', 'PUT'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405);
   const url = new URL(request.url);
@@ -79,7 +86,8 @@ export async function onRequest({ request, env }) {
     if (!shop) return json({ error: 'Shop not found.' }, 404);
     if (request.method === 'GET') {
       const [products, appearance] = await Promise.all([shopCatalog(db, shop.id), shopAppearance(db, shop.id)]);
-      return json({ shop, products: shop.slug === 'maknoon-jamil' ? withMaknoonPhotoBatch(products) : products, appearance });
+      const list = shop.slug === 'maknoon-jamil' && !appearance.customCatalog ? withMaknoonPhotoBatch(products) : products;
+      return json({ shop, products: list, appearance, isOperator: Boolean(operator) });
     }
     const input = await request.json().catch(() => null);
     if (!input) return json({ error: 'Invalid request.' }, 400);
@@ -103,29 +111,57 @@ export async function onRequest({ request, env }) {
       }
       return json({ url: '/shop-media/' + id }, 201);
     }
+    if (input.action === 'clear-all-images') {
+      const existingProducts = await shopCatalog(db, shop.id);
+      const sourceProducts = shop.slug === 'maknoon-jamil' && !(await shopAppearance(db, shop.id)).customCatalog
+        ? withMaknoonPhotoBatch(existingProducts)
+        : existingProducts;
+      const statements = sourceProducts.map(({ revision, position, ...product }, index) => {
+        const cleared = {
+          ...product,
+          gallery: undefined,
+          variants: product.variants.map(({ gallery, ...variant }) => ({ ...variant, image: '' }))
+        };
+        delete cleared.gallery;
+        const pos = Number.isSafeInteger(position) ? position : index * 10;
+        return revision > 0
+          ? db.prepare('UPDATE workspace_shop_products SET document = ?, revision = revision + 1 WHERE shop_id = ? AND product_id = ?')
+            .bind(JSON.stringify(cleared), shop.id, product.id)
+          : db.prepare('INSERT INTO workspace_shop_products VALUES (?, ?, ?, 1, ?) ON CONFLICT DO NOTHING')
+            .bind(shop.id, product.id, JSON.stringify(cleared), pos);
+      });
+      if (statements.length) await db.batch(statements);
+      await markCustomCatalog(db, shop.id);
+      const updated = await shopCatalog(db, shop.id);
+      return json({ ok: true, products: updated });
+    }
     if (input.action === 'settings') {
       const update = settings(input);
       if (!update) return json({ error: 'Check the storefront settings and photo links.' }, 400);
       const { name, description, whatsapp, published, appearance } = update;
       if (!await ownsMedia(db, shop.id, [appearance.logo, appearance.cover])) return json({ error: 'Upload photos for this shop.' }, 400);
+      const currentAppearance = await shopAppearance(db, shop.id);
+      const mergedAppearance = currentAppearance.customCatalog ? { ...appearance, customCatalog: true } : appearance;
       await db.batch([
         db.prepare('UPDATE storefront_workspaces SET name = ?, description = ?, whatsapp = ?, published = ? WHERE id = ?')
           .bind(name, description, whatsapp, Number(published), shop.id),
         db.prepare('INSERT INTO workspace_shop_appearance VALUES (?, ?) ON CONFLICT(shop_id) DO UPDATE SET document = excluded.document')
-          .bind(shop.id, JSON.stringify(appearance))
+          .bind(shop.id, JSON.stringify(mergedAppearance))
       ]);
-      return json({ shop: { ...shop, name, description, whatsapp, published }, appearance });
+      return json({ shop: { ...shop, name, description, whatsapp, published }, appearance: mergedAppearance });
     }
     if (input.action === 'delete-product' && typeof input.id === 'string' && Number.isSafeInteger(input.revision) && input.revision > 0) {
       const row = await db.prepare('DELETE FROM workspace_shop_products WHERE shop_id = ? AND product_id = ? AND revision = ? RETURNING product_id')
         .bind(shop.id, input.id, input.revision).first();
-      return row ? json({ ok: true }) : json({ error: 'Product changed. Refresh before removing it.' }, 409);
+      if (!row) return json({ error: 'Product changed. Refresh before removing it.' }, 409);
+      await markCustomCatalog(db, shop.id);
+      return json({ ok: true });
     }
     if (input.action !== 'save-product') return json({ error: 'Invalid shop action.' }, 400);
     let product;
     try { product = validateProduct(input.product, { workspace: true }); }
     catch (error) { return json({ error: error.message }, 400); }
-    const usedPhotos = [...product.variants.flatMap(({ image, gallery = [] }) => [image, ...gallery]), ...(product.gallery || [])];
+    const usedPhotos = [...product.variants.flatMap(({ image, gallery = [] }) => [image, ...gallery]), ...(product.gallery || [])].filter(Boolean);
     if (!await ownsMedia(db, shop.id, usedPhotos)) return json({ error: 'Upload photos for this shop.' }, 400);
     const { revision, position } = input.product;
     if (!Number.isSafeInteger(position) || position < 0 || position > 100000) return json({ error: 'Use a valid display order.' }, 400);
@@ -134,7 +170,9 @@ export async function onRequest({ request, env }) {
         .bind(shop.id, product.id, JSON.stringify(product), position).first()
       : await db.prepare('UPDATE workspace_shop_products SET document = ?, revision = revision + 1, position = ? WHERE shop_id = ? AND product_id = ? AND revision = ? RETURNING revision')
         .bind(JSON.stringify(product), position, shop.id, product.id, revision).first();
-    return saved ? json({ product: { ...product, revision: saved.revision, position } }) : json({ error: 'Product changed or the URL is already taken. Refresh before saving.' }, 409);
+    if (!saved) return json({ error: 'Product changed or the URL is already taken. Refresh before saving.' }, 409);
+    if (shop.slug === 'maknoon-jamil' || shop.slug === 'pop-and-petals') await markCustomCatalog(db, shop.id);
+    return json({ product: { ...product, revision: saved.revision, position } });
   } catch {
     return json({ error: 'Shop storage is unavailable. Check the deployment and database migration.' }, 503);
   }

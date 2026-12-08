@@ -26,6 +26,7 @@ export function variantPath(product, variant, home = '/') {
 }
 
 export function previewImage(variant) {
+  if (!variant?.image) return '/previews/shop-all-brands-v3.jpg';
   return variant.image.startsWith('/images/') && variant.image.endsWith('.webp')
     ? variant.image.replace('/images/', '/previews/').replace(/\.webp$/, '.jpg')
     : variant.image;

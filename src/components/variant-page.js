@@ -45,7 +45,7 @@ export function variantPage(product, variant, origin, number, brand = {}) {
   <main class="shell variant-page" id="main">
     <a class="variant-back" href="${html(home + preview)}#${product.id}">← Back to the collection</a>
     <div class="variant-layout">
-      <img src="${html(variant.image)}" alt="${html(title)}">
+      <img src="${html(variant.image || '/brand/shop-mark.svg')}" alt="${html(title)}">
       <div>
         <p class="kicker">${html(name)}</p>
         <h1>${html(product.name)}</h1>

@@ -3,8 +3,7 @@ const platform = /^\/platform-admin\/?$/.test(location.pathname);
 if (platform) {
   document.title = 'Platform admin';
   find('manage-heading').textContent = 'Platform admin';
-  find('shops-heading').textContent = 'Client storefronts';
-  find('shop').hidden = true;
+  find('shops-heading').textContent = 'Storefronts';
   find('original-shop').hidden = false;
 }
 const signIn = find('sign-in');
@@ -43,7 +42,7 @@ function edit(shop) {
   }
 }
 
-function render(shops) {
+function render(shops, owners = []) {
   const add = document.createElement('button');
   add.type = 'button';
   add.textContent = 'Create a storefront';
@@ -52,11 +51,46 @@ function render(shops) {
     const item = document.createElement('li');
     const link = document.createElement('a');
     link.href = '/manage/' + encodeURIComponent(shop.slug) + '/';
-    link.textContent = shop.name + (shop.published ? ' · Published' : ' · Draft');
+    const count = typeof shop.product_count === 'number' ? ` · ${shop.product_count} products` : '';
+    link.textContent = shop.name + (shop.published ? ' · Published' : ' · Draft') + count;
     const preview = document.createElement('a');
-    preview.href = '/shops/' + encodeURIComponent(shop.slug) + '/' + (shop.published ? '' : '?preview=1');
+    const curated = ['maknoon-jamil', 'pop-and-petals', 'flawless-glow-co'].includes(shop.slug);
+    preview.href = (shop.published && curated ? '/' + shop.slug + '/' : '/shops/' + encodeURIComponent(shop.slug) + '/') + (shop.published ? '' : '?preview=1');
     preview.textContent = shop.published ? 'View storefront' : 'Preview draft';
     item.append(link, preview);
+    if (platform) {
+      const actions = document.createElement('div');
+      actions.className = 'admin-actions';
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.textContent = 'Edit details';
+      editBtn.onclick = () => edit(shop);
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.textContent = shop.published ? 'Unpublish' : 'Publish';
+      toggleBtn.onclick = async () => {
+        try {
+          await request({ action: 'platform-update-shop', id: shop.id, name: shop.name, description: shop.description, whatsapp: shop.whatsapp, published: !shop.published });
+          notice.textContent = `${shop.name} is now ${shop.published ? 'a draft' : 'published'}.`;
+          await load();
+        } catch (error) { notice.textContent = error.message; }
+      };
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'danger';
+      delBtn.textContent = 'Delete';
+      delBtn.onclick = async () => {
+        if (!window.confirm(`Delete ${shop.name} and all its products?`)) return;
+        try {
+          await request({ action: 'platform-delete-shop', id: shop.id });
+          if (current?.id === shop.id) edit(null);
+          notice.textContent = `${shop.name} deleted.`;
+          await load();
+        } catch (error) { notice.textContent = error.message; }
+      };
+      actions.append(editBtn, toggleBtn, delBtn);
+      item.append(actions);
+    }
     if (platform && shop.slug !== 'maknoon-jamil') {
       const binding = document.createElement('form');
       const field = document.createElement('label');
@@ -85,29 +119,40 @@ function render(shops) {
   });
   const list = document.createElement('ul');
   list.append(...items);
-  find('shops').replaceChildren(...(platform ? [] : [add]), list);
+  find('shops').replaceChildren(add, list);
+
+  if (platform) {
+    const ownerAccess = find('owner-access');
+    ownerAccess.hidden = !owners.length;
+    if (owners.length) {
+      ownerAccess.elements.ownerId.replaceChildren(...owners.map((o) => new Option(o.email, o.id)));
+      find('owner-summary').textContent = `Signed-in owner accounts: ${owners.map((o) => o.email).join(', ')}`;
+    }
+  }
 }
 
 async function load() {
   try {
-    const { shops, canInvite } = await request();
+    const { shops, owners = [], canInvite } = await request();
     inviteOwner.hidden = !canInvite;
     signIn.hidden = accept.hidden = register.hidden = true;
     workspace.hidden = hasInvite;
     accept.hidden = !hasInvite;
     find('platform-sign-in').hidden = true;
     find('change-password').hidden = platform;
-    find('import-original').hidden = !platform || shops.some(({ slug }) => slug === 'maknoon-jamil');
+    const allThreePresent = ['maknoon-jamil', 'pop-and-petals', 'flawless-glow-co'].every((slug) => shops.some((shop) => shop.slug === slug));
+    find('bootstrap-single-client').hidden = !platform || allThreePresent;
+    find('import-original').hidden = true;
     find('original-shop').hidden = !platform || shops.some(({ slug }) => slug === 'maknoon-jamil');
-    find('bootstrap-brands').hidden = !platform || !shops.some(({ slug }) => slug === 'maknoon-jamil') || ['pop-and-petals','flawless-glow-co'].every((slug) => shops.some((shop) => shop.slug === slug));
-    render(shops);
+    find('bootstrap-brands').hidden = true;
+    render(shops, owners);
     if (setup && !hasInvite) {
       form.elements.name.focus();
       form.scrollIntoView({ block: 'start' });
     }
   } catch (error) {
     workspace.hidden = true;
-    find('change-password').hidden = find('import-original').hidden = find('bootstrap-brands').hidden = true;
+    find('change-password').hidden = find('import-original').hidden = find('bootstrap-brands').hidden = find('bootstrap-single-client').hidden = find('owner-access').hidden = true;
     inviteOwner.hidden = !error.canInvite;
     accept.hidden = error.status !== 401 || !hasInvite;
     signIn.hidden = platform || error.status !== 401 || hasInvite || setup;
@@ -184,10 +229,30 @@ find('sign-out').onclick = async () => {
 };
 submit(form, async () => {
   const profile = Object.fromEntries(['name', 'description', 'whatsapp'].map((key) => [key, form.elements[key].value]));
+  if (platform) {
+    await request(current
+      ? { action: 'platform-update-shop', ...profile, id: current.id, published: form.elements.published.checked }
+      : { action: 'platform-create-shop', ...profile, slug: form.elements.slug.value, published: false });
+    edit(null);
+    notice.textContent = current ? 'Storefront updated.' : 'Storefront created.';
+    await load();
+    return;
+  }
   const { shop } = await request(current
     ? { action: 'update', ...profile, id: current.id, published: form.elements.published.checked }
     : { action: 'create', ...profile, slug: form.elements.slug.value });
   location.assign('/setup/?shop=' + encodeURIComponent(shop.slug));
+});
+submit(find('bootstrap-single-client'), async () => {
+  const response = await request({ action: 'bootstrap-single-client' });
+  notice.textContent = `All 3 brand storefronts are ready under ${response.ownerEmail}.`;
+  await load();
+});
+submit(find('owner-access'), async () => {
+  const ownerForm = find('owner-access');
+  await request({ action: 'platform-reset-password', ownerId: ownerForm.elements.ownerId.value, password: ownerForm.elements.password.value });
+  ownerForm.elements.password.value = '';
+  notice.textContent = 'Owner password updated.';
 });
 submit(find('import-original'), async () => {
   if (!window.confirm('Move the live Maknoon Jamil catalog to this owner?')) return;

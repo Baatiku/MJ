@@ -25,7 +25,7 @@ for (const product of products) {
   }), { home: catalogData.dataset.shopHome, name: catalogData.dataset.shopName });
   function updateSelection() {
     const variant = product.variants.find(({ id }) => id === options.querySelector(':checked').value);
-    image.src = variant.image;
+    image.src = variant.image || '/brand/shop-mark.svg';
     image.alt = variant.id === 'pictured' ? product.name : `${product.name} in ${variant.name}`;
     selected.textContent = variant.name;
     photo.href = variantPath(product, variant, catalogData.dataset.shopHome) + (catalogData.dataset.preview === '1' ? '?preview=1' : '');
