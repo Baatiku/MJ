@@ -6,50 +6,40 @@
   <meta name="robots" content="noindex">
   <link rel="icon" href="/brand/shop-mark.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <title>Storefront workspace</title>
-  <link rel="stylesheet" href="/styles/storefront.css">
-  <link rel="stylesheet" href="/admin/admin.css">
-  <script type="module" src="/manage/workspaces.js"></script>
+  <title>Storefront admin</title>
+  <link rel="stylesheet" href="/styles/storefront.css?v=20261208e">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261208e">
+  <script type="module" src="/manage/workspaces.js?v=20261208e"></script>
 </head>
 <body>
 <main class="shell admin">
-  <header class="admin-header"><div><img src="/brand/shop-mark.svg" alt="shop. emblem" width="42" height="42" style="display:inline-block;width:42px;height:42px;vertical-align:middle"><h1 id="manage-heading">Manage your shops</h1></div></header>
+  <header class="admin-header">
+    <div>
+      <img src="/brand/shop-mark.svg" alt="shop. emblem" width="36" height="36">
+      <h1 id="manage-heading">Storefront admin</h1>
+    </div>
+    <div id="header-actions" class="admin-header-links" hidden>
+      <a id="view-live" href="/" target="_blank" rel="noopener">View live site ↗</a>
+      <button id="open-account" type="button">Account</button>
+      <button id="sign-out" type="button">Sign out</button>
+    </div>
+  </header>
   <p id="notice" role="status"></p>
+
   <form id="platform-sign-in" class="panel" hidden>
     <h2>Admin sign-in</h2>
     <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
     <button type="submit" class="primary">Sign in</button>
   </form>
-  <form id="bootstrap-single-client" class="panel" hidden>
-    <h2>Initialize brand storefronts</h2>
-    <p>Import Maknoon Jamil, Pop &amp; Petals, and Flawless Glow Co into editable workspaces so you can remove existing images, upload your own photos, and edit titles, descriptions, colours, and prices.</p>
-    <button type="submit" class="primary">Set up all 3 brand storefronts</button>
-  </form>
-  <form id="import-original" class="panel" hidden>
-    <h2>Move Maknoon Jamil to its owner dashboard</h2>
-    <label>Registered owner email <input name="email" type="email" required></label>
-    <p>The existing catalog, number and public links move to the owner’s dashboard. Ask the owner to accept their invite first.</p>
-    <button type="submit">Move Maknoon Jamil</button>
-  </form>
-  <p id="original-shop" hidden><a href="/admin/">Manage Maknoon Jamil’s original storefront</a></p>
-  <form id="bootstrap-brands" class="panel" hidden>
-    <h2>Set up the three-brand collection</h2>
-    <p>Create Pop & Petals with its first product catalogue and a Flawless Glow Co draft under Maknoon Jamil's existing owner account. Existing shops will not be overwritten.</p>
-    <button type="submit">Set up sister brands</button>
-  </form>
-  <form id="invite-owner" class="panel" hidden>
-    <h2>Invite a shop owner</h2>
-    <label>Owner email <input name="email" type="email" required></label>
-    <button type="submit">Create invite link</button>
-    <label id="invite-result" hidden>Copy and send this private link <input name="link" type="url" readonly></label>
-  </form>
+
   <form id="sign-in" class="panel" hidden>
     <h2>Owner sign-in</h2>
     <label>Username or email <input name="identity" autocomplete="username" maxlength="254" required></label>
     <label>Password <input name="password" type="password" autocomplete="current-password" minlength="14" maxlength="128" required></label>
-    <button type="submit">Sign in</button>
-    <p><a href="/platform-admin/">Platform admin sign-in</a> · <a href="/setup/">Create a free storefront</a></p>
+    <button type="submit" class="primary">Sign in</button>
+    <p><a href="/admin/">Admin password sign-in</a> · <a href="/setup/">Create a free storefront</a></p>
   </form>
+
   <form id="register" class="panel" hidden>
     <h2>Open your free storefront</h2>
     <p>Create your account and a private draft shop. You can add products before publishing.</p>
@@ -60,39 +50,184 @@
     <button type="submit" class="primary">Create my shop</button>
     <p><a href="/manage/">Already have an account? Sign in</a></p>
   </form>
+
   <form id="accept" class="panel" hidden>
     <h2>Accept your shop invitation</h2>
     <label>Choose a password <input name="password" type="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
-    <button type="submit">Create owner account</button>
+    <button type="submit" class="primary">Create owner account</button>
   </form>
+
   <section id="workspace" hidden>
-    <div class="admin-header"><h2 id="shops-heading">Your storefronts</h2><button id="sign-out" type="button">Sign out</button></div>
-    <div class="admin-layout">
-      <div id="shops" class="panel"></div>
-      <form id="shop" class="panel">
-        <h2 id="shop-heading">Create a storefront</h2>
+    <nav id="brand-bar" class="admin-brand-bar" aria-label="Storefronts"></nav>
+
+    <section id="active-storefront" hidden>
+      <div class="admin-hero">
+        <p class="kicker" id="hero-kicker">Storefront</p>
+        <h2 id="hero-title">Brand</h2>
+        <p id="hero-desc"></p>
+        <div class="admin-actions">
+          <button type="button" id="btn-add-product" class="primary">+ Add product</button>
+          <button type="button" id="btn-brand-settings">Edit brand settings</button>
+          <button type="button" id="btn-toggle-publish">Publish</button>
+          <button type="button" id="btn-clear-shop-images" class="danger">Remove all photos</button>
+          <a id="hero-view-link" class="contact" href="/" target="_blank" rel="noopener">Open storefront ↗</a>
+        </div>
+      </div>
+
+      <div class="admin-toolbar">
+        <div id="category-filters" class="filters" role="group" aria-label="Filter products"></div>
+        <input id="product-search" type="search" placeholder="Search products…">
+      </div>
+
+      <p class="collection-note" id="product-count"></p>
+      <div id="product-grid" class="product-grid"></div>
+    </section>
+  </section>
+
+  <!-- Product Editor Modal -->
+  <dialog id="product-modal" class="admin-modal">
+    <div class="admin-modal-head">
+      <h2 id="product-modal-title">Edit product</h2>
+      <button type="button" data-close-modal="product-modal" aria-label="Close">✕</button>
+    </div>
+    <form id="product-form">
+      <div class="admin-modal-body">
+        <div class="admin-fields">
+          <label>Product title <input name="name" required maxlength="100"></label>
+          <label>Price in ₦ <input name="price" type="number" min="0" max="100000000" step="1" placeholder="Ask on WhatsApp"><small>Leave blank to show Ask on WhatsApp.</small></label>
+          <label>Category <input name="category" required maxlength="50" placeholder="abaya"></label>
+          <label>Display order <input name="position" type="number" min="0" max="100000" step="1" value="0"></label>
+          <label class="wide">Description <textarea name="description" required maxlength="450"></textarea></label>
+          <label class="check"><input type="checkbox" name="available"> Available to order</label>
+          <label class="check"><input type="checkbox" name="hidden"> Hide from storefront</label>
+        </div>
+        <h3>Colours &amp; photos</h3>
+        <div id="modal-variants"></div>
+        <div class="admin-actions">
+          <button type="button" id="modal-add-colour">+ Add colour</button>
+          <button type="button" id="modal-clear-images" class="danger">Remove all images</button>
+        </div>
+      </div>
+      <div class="admin-modal-foot">
+        <button type="button" id="modal-duplicate" hidden>Duplicate</button>
+        <button type="button" id="modal-delete" class="danger" hidden>Delete</button>
+        <button type="submit" id="modal-save" class="primary">Save product</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Brand Settings Modal -->
+  <dialog id="settings-modal" class="admin-modal">
+    <div class="admin-modal-head">
+      <h2>Brand settings</h2>
+      <button type="button" data-close-modal="settings-modal" aria-label="Close">✕</button>
+    </div>
+    <form id="settings-form">
+      <div class="admin-modal-body">
         <label>Shop name <input name="name" maxlength="100" required></label>
-        <label id="slug-field">Shop URL name <input name="slug" minlength="3" maxlength="48" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="my-shop" required></label>
+        <label>Description <textarea name="description" maxlength="300"></textarea></label>
+        <label>Customer WhatsApp number <input name="whatsapp" type="tel" maxlength="40" placeholder="+234 802 251 9062"></label>
+        <label>Headline <input name="headline" maxlength="100"></label>
+        <label>Banner text <input name="banner" maxlength="120"></label>
+        <label>Accent colour <input name="accent" type="color" value="#875749"></label>
+        <label>Logo URL <input name="logo" maxlength="500"></label>
+        <label>Upload logo <input type="file" data-shop-photo="logo" accept="image/*"></label>
+        <label>Cover photo URL <input name="cover" maxlength="500"></label>
+        <label>Upload cover photo <input type="file" data-shop-photo="cover" accept="image/*"></label>
+        <label>Category display names <textarea name="categoryLabels" placeholder="abaya = Abayas"></textarea><small>One per line: slug = Display Name</small></label>
+        <label class="check"><input type="checkbox" name="published"> Publish storefront</label>
+      </div>
+      <div class="admin-modal-foot">
+        <button type="button" id="settings-delete-shop" class="danger">Delete brand</button>
+        <button type="submit" id="settings-save" class="primary">Save brand settings</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- New Brand Modal -->
+  <dialog id="new-shop-modal" class="admin-modal">
+    <div class="admin-modal-head">
+      <h2>Create a new storefront</h2>
+      <button type="button" data-close-modal="new-shop-modal" aria-label="Close">✕</button>
+    </div>
+    <form id="new-shop-form">
+      <div class="admin-modal-body">
+        <label>Shop name <input name="name" maxlength="100" required></label>
+        <label>Shop URL name <input name="slug" minlength="3" maxlength="48" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="my-brand" required></label>
         <label>Description <textarea name="description" maxlength="300"></textarea></label>
         <label>Public WhatsApp number <input name="whatsapp" type="tel" placeholder="+234…"></label>
-        <label id="publish-field" class="check" hidden><input name="published" type="checkbox"> Publish storefront</label>
-        <button type="submit" class="primary">Save storefront</button>
+      </div>
+      <div class="admin-modal-foot">
+        <button type="submit" class="primary">Create storefront</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Account Modal -->
+  <dialog id="account-modal" class="admin-modal">
+    <div class="admin-modal-head">
+      <h2>Account &amp; access</h2>
+      <button type="button" data-close-modal="account-modal" aria-label="Close">✕</button>
+    </div>
+    <div class="admin-modal-body">
+      <form id="owner-access" hidden>
+        <h3>Owner login &amp; password</h3>
+        <p id="owner-summary"></p>
+        <label>Owner account <select name="ownerId"></select></label>
+        <label>Set new owner password <input type="password" name="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
+        <button type="submit" class="primary">Update owner password</button>
+      </form>
+      <form id="change-password" hidden>
+        <h3>Change your password</h3>
+        <label>Current password <input type="password" name="currentPassword" autocomplete="current-password" required maxlength="128"></label>
+        <label>New password <input type="password" name="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
+        <button type="submit" class="primary">Save new password</button>
+      </form>
+      <form id="invite-owner" hidden>
+        <h3>Invite staff / owner</h3>
+        <label>Email <input name="email" type="email" required></label>
+        <button type="submit">Create invite link</button>
+        <label id="invite-result" hidden>Private link <input name="link" type="url" readonly></label>
       </form>
     </div>
-  </section>
-  <form id="owner-access" class="panel" hidden>
-    <h2>Owner login &amp; password</h2>
-    <p id="owner-summary"></p>
-    <label>Owner account <select name="ownerId"></select></label>
-    <label>Set new owner password <input type="password" name="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
-    <button type="submit">Update owner password</button>
-  </form>
-  <form id="change-password" class="panel" hidden>
-    <h2>Change owner password</h2>
-    <label>Current password <input type="password" name="currentPassword" autocomplete="current-password" required maxlength="128"></label>
-    <label>New password <input type="password" name="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
-    <button type="submit">Save new password</button>
-  </form>
+  </dialog>
+
+  <template id="modal-variant-tpl">
+    <div class="variant-editor">
+      <img alt="" width="85" height="85" loading="lazy">
+      <div class="admin-fields">
+        <label>Colour name <input name="colour" required maxlength="60"></label>
+        <div class="wide">
+          <label>Colour picker (unlimited)
+            <div class="colour-picker-row">
+              <input name="swatch" type="color" title="Open full colour picker">
+              <input name="hex" type="text" maxlength="7" pattern="#[0-9a-fA-F]{6}" placeholder="#304238" aria-label="Hex colour code">
+              <button type="button" data-eyedropper hidden>Pick from photo</button>
+            </div>
+          </label>
+          <details class="colour-hsl-box">
+            <summary>Explore shades (Hue / Saturation / Lightness)</summary>
+            <div class="colour-hsl-sliders">
+              <label>Hue <input type="range" min="0" max="360" value="0" data-hsl="h"></label>
+              <label>Saturation <input type="range" min="0" max="100" value="50" data-hsl="s"></label>
+              <label>Lightness <input type="range" min="0" max="100" value="50" data-hsl="l"></label>
+            </div>
+          </details>
+        </div>
+        <label class="wide">Photo URL <input name="image" maxlength="500" placeholder="Upload a photo or paste an HTTPS URL"></label>
+        <div class="wide variant-photo-actions">
+          <label>Upload photo <input type="file" accept="image/*"></label>
+          <button type="button" data-clear-photo>Remove photo</button>
+        </div>
+      </div>
+      <button type="button" class="remove">Remove</button>
+      <div class="variant-priority">
+        <label><input type="radio" name="default-colour" data-default> Main image</label>
+        <button type="button" data-up>↑ Earlier</button>
+        <button type="button" data-down>↓ Later</button>
+      </div>
+    </div>
+  </template>
 </main>
 </body>
 </html>

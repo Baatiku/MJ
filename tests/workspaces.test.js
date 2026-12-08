@@ -344,5 +344,47 @@ test('single-client platform admin can bootstrap all 3 brands, clear images, edi
   assert.equal((await call('/api/workspaces', {
     action: 'platform-reset-password', ownerId: platform.owners[0].id, password: 'brand-new-owner-password'
   }, admin)).status, 200);
+
+  // Verify persistent R2 + D1 image upload, save, reload, and public rendering
+  const r2Store = new Map();
+  const envWithR2 = {
+    ...env,
+    SHOP_IMAGES: {
+      async put(key, value) { r2Store.set(key, value); },
+      async get(key) { return r2Store.has(key) ? { body: r2Store.get(key) } : null; },
+      async delete(key) { r2Store.delete(key); }
+    }
+  };
+  const callR2 = (path, body, cookie, method) => worker.fetch(new Request(origin + path, {
+    method: method || (body ? 'POST' : 'GET'), headers: { Origin: origin, Cookie: cookie || '' },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  }), envWithR2);
+  const jpegBase64 = btoa('\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9');
+  const uploaded = await callR2('/api/shop-catalog?shop=maknoon-jamil', { action: 'upload-photo', data: jpegBase64 }, admin, 'PUT');
+  assert.equal(uploaded.status, 201);
+  const { url: mediaUrl } = await uploaded.json();
+  assert.match(mediaUrl, /^\/shop-media\/[a-f0-9-]{36}$/);
+  assert.equal(r2Store.size, 1);
+
+  const reloadedBeforeSave = await (await callR2('/api/shop-catalog?shop=maknoon-jamil', null, admin)).json();
+  const target = reloadedBeforeSave.products[0];
+  const savedWithPhoto = await callR2('/api/shop-catalog?shop=maknoon-jamil', {
+    action: 'save-product',
+    product: {
+      ...target,
+      variants: [{ id: target.variants[0].id, name: 'Emerald Silk', swatch: '#0e6b4f', image: mediaUrl }]
+    }
+  }, admin, 'PUT');
+  assert.equal(savedWithPhoto.status, 200);
+
+  const reloadedAfterSave = await (await callR2('/api/shop-catalog?shop=maknoon-jamil', null, admin)).json();
+  assert.equal(reloadedAfterSave.products[0].variants[0].image, mediaUrl);
+  assert.equal(reloadedAfterSave.products[0].variants[0].swatch, '#0e6b4f');
+
+  const publicMedia = await callR2(mediaUrl);
+  assert.equal(publicMedia.status, 200);
+  assert.equal(publicMedia.headers.get('content-type'), 'image/jpeg');
+  const publicHtml = await (await callR2('/maknoon-jamil/')).text();
+  assert.ok(publicHtml.includes(mediaUrl));
   sql.close();
 });

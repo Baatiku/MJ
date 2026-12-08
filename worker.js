@@ -22,7 +22,7 @@ export default {
     if (pathname === '/api/whatsapp') return whatsapp({ request, env });
     if (request.method === 'GET') {
       if (pathname.startsWith('/shop-media/')) return serveMedia(request, env);
-      if (['/platform-admin', '/platform-admin/'].includes(pathname)) {
+      if (['/admin', '/admin/', '/platform-admin', '/platform-admin/'].includes(pathname)) {
         return env.ASSETS.fetch(new Request(new URL('/manage/', request.url), request));
       }
       if (pathname.startsWith('/shops/')) {

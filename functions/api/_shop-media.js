@@ -19,6 +19,10 @@ export async function serveMedia(request, env) {
     body = object.body;
   }
   return new Response(body, {
-    headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
+    headers: {
+      'Content-Type': 'image/jpeg',
+      'Cache-Control': photo.published === 1 ? 'public, max-age=31536000, immutable' : 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    }
   });
 }

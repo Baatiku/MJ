@@ -22,6 +22,8 @@
       "/products/*",
       "/shops/*",
       "/manage/*",
+      "/admin",
+      "/admin/",
       "/platform-admin",
       "/platform-admin/",
       "/shop-media/*"

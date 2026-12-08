@@ -14,6 +14,7 @@ export async function photoData(file) {
   bitmap.close();
   let result = canvas.toDataURL('image/jpeg', 0.84).split(',')[1];
   if (result.length > 900000) result = canvas.toDataURL('image/jpeg', 0.65).split(',')[1];
+  if (result.length > 900000) result = canvas.toDataURL('image/jpeg', 0.5).split(',')[1];
   if (result.length > 900000) throw new Error('Choose a smaller photo with less detail.');
   return result;
 }
