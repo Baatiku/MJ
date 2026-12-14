@@ -789,7 +789,9 @@ function openProductModal(product) {
     firstRow.querySelector('[data-default]')?.setAttribute('checked', '');
     firstRow.dataset.main = 'true';
   }
-  find('product-modal').showModal();
+  const modal = find('product-modal');
+  modal.showModal();
+  modal.scrollTop = 0;
 }
 
 find('modal-gallery-upload').onchange = async (event) => {
@@ -969,7 +971,9 @@ find('btn-brand-settings').onclick = () => {
   else addCategoryLabelRow();
   syncSettingsPreviews();
   find('settings-delete-shop').hidden = !platform;
-  find('settings-modal').showModal();
+  const modal = find('settings-modal');
+  modal.showModal();
+  modal.scrollTop = 0;
 };
 
 for (const input of find('settings-form').querySelectorAll('[data-shop-photo]')) {
