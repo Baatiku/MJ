@@ -17,17 +17,17 @@ export function storefront(origin, catalog = products, sharePath = '/', number =
     const lead = catalog.find((product) => product.category === id);
     if (!lead) return [];
     return `<a class="category" href="?category=${encodeURIComponent(id)}${brand.preview ? '&amp;preview=1' : ''}#collection">
-      <img src="${html(lead.variants[0].image)}" alt="" width="512" height="512" loading="lazy">
+      <img src="${html(lead.variants[0]?.image || '/brand/shop-mark.svg')}" alt="" width="512" height="512" loading="lazy">
       <span>${html(name)} <b aria-hidden="true">↗</b></span>
     </a>`;
   }).join('');
   const stockHeroOrder = ['satin-waterfall-abaya', 'full-coverage-jilbab', 'gathered-waist-maxi'];
   const realStockHeroes = (!brand.name || brand.home === '/maknoon-jamil/') ? stockHeroOrder.flatMap((id) => {
     const garment = catalog.find((item) => item.id === id && !item.hidden);
-    return garment ? [garment.variants[0].image] : [];
+    return garment?.variants[0]?.image ? [garment.variants[0].image] : [];
   }) : [];
   const heroImages = brand.heroImages?.length ? brand.heroImages
-    : realStockHeroes.length === 3 ? realStockHeroes : catalog.slice(0, 3).map(({ variants }) => variants[0].image);
+    : realStockHeroes.length === 3 ? realStockHeroes : catalog.slice(0, 3).map(({ variants }) => variants[0]?.image).filter(Boolean);
   const hero = heroImages.slice(0, 3).map((image) =>
     `<img src="${html(image)}" alt="" width="1122" height="1402" fetchpriority="high">`
   ).join('');
@@ -35,7 +35,7 @@ export function storefront(origin, catalog = products, sharePath = '/', number =
   const title = brand.name ? `${name} | ${brand.seoTitle || 'Shop the Collection'}` : 'Maknoon Jamil | Abayas & Modestwear';
   const description = brand.name ? `${name}: ${brand.description || 'Browse the collection.'} See products and order on WhatsApp.` : 'Shop Maknoon Jamil abayas, khimars, hijabs and modest dresses. Explore colours and ask about availability on WhatsApp.';
   const homepage = origin ? new URL(sharePath, origin).href : null;
-  const coverPath = brand.name ? (brand.shareImage || previewImage({ image: brand.cover || catalog[0]?.variants[0].image || '' })) : '/previews/brand-covers/maknoon-jamil.jpg';
+  const coverPath = brand.name ? (brand.shareImage || previewImage({ image: brand.cover || catalog[0]?.variants[0]?.image || '' })) : '/previews/brand-covers/maknoon-jamil.jpg';
   const cover = homepage && coverPath ? new URL(coverPath, homepage).href : null;
   const social = homepage ? `
   <link rel="canonical" href="${html(homepage)}">

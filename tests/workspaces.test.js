@@ -386,5 +386,37 @@ test('single-client platform admin can bootstrap all 3 brands, clear images, edi
   assert.equal(publicMedia.headers.get('content-type'), 'image/jpeg');
   const publicHtml = await (await callR2('/maknoon-jamil/')).text();
   assert.ok(publicHtml.includes(mediaUrl));
+
+  // Verify 7-day admin session cookie Max-Age
+  const loginRes = await call('/api/admin', { password: env.ADMIN_PASSWORD });
+  assert.match(loginRes.headers.get('set-cookie'), /Max-Age=604800/);
+
+  // Verify /manage/<slug>/ routes to unified /manage/ shell
+  let assetRequestPath = null;
+  const assetRes = await worker.fetch(new Request(origin + '/manage/maknoon-jamil/'), {
+    ...env,
+    ASSETS: {
+      fetch: async (req) => {
+        assetRequestPath = new URL(req.url).pathname;
+        return new Response('<html>unified manage</html>', { headers: { 'content-type': 'text/html' } });
+      }
+    }
+  });
+  assert.equal(assetRes.status, 200);
+  assert.equal(assetRequestPath, '/manage/');
+
+  // Verify sitemap respects customCatalog after deleting a product
+  const delRes = await callR2('/api/shop-catalog?shop=maknoon-jamil', {
+    action: 'delete-product', id: reloadedAfterSave.products[1].id, revision: reloadedAfterSave.products[1].revision
+  }, admin, 'PUT');
+  assert.equal(delRes.status, 200);
+  const sitemapXml = await (await callR2('/sitemap.xml')).text();
+  assert.ok(!sitemapXml.includes(`/products/${reloadedAfterSave.products[1].id}/`));
+
+  // Verify storefront fallback when all product images are cleared
+  await callR2('/api/shop-catalog?shop=maknoon-jamil', { action: 'clear-all-images' }, admin, 'PUT');
+  const clearedPublicHtml = await (await callR2('/maknoon-jamil/')).text();
+  assert.ok(!clearedPublicHtml.includes('src=""'));
+  assert.ok(clearedPublicHtml.includes('/brand/shop-mark.svg'));
   sql.close();
 });

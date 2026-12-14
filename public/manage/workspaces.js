@@ -3,6 +3,8 @@ import { formatNaira } from '/lib/shop.js';
 
 const find = (id) => document.getElementById(id);
 const platform = /^\/(?:admin|platform-admin)\/?$/.test(location.pathname);
+const routeSlugMatch = location.pathname.match(/^\/manage\/([a-z0-9-]+)\/?$/);
+const routeSlug = routeSlugMatch ? routeSlugMatch[1] : null;
 if (platform) document.title = 'Storefront admin';
 
 function hexToHsl(hex) {
@@ -52,6 +54,27 @@ let activeFilter = 'all';
 let editingProduct = null;
 let bootstrappedOnce = false;
 let uploadingPhotos = 0;
+let productDirty = false;
+let settingsDirty = false;
+let clearProductGallery = false;
+let noticeTimer = null;
+
+new MutationObserver(() => {
+  clearTimeout(noticeTimer);
+  if (notice.textContent && adminRoot.hasAttribute('data-signed-in') && uploadingPhotos === 0) {
+    noticeTimer = setTimeout(() => { notice.textContent = ''; }, 5000);
+  }
+}).observe(notice, { childList: true, characterData: true, subtree: true });
+
+for (const toggle of document.querySelectorAll('.toggle-password')) {
+  toggle.onclick = () => {
+    const input = toggle.parentElement.querySelector('input');
+    const showing = input.type === 'text';
+    input.type = showing ? 'password' : 'text';
+    toggle.textContent = showing ? 'Show' : 'Hide';
+    toggle.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+  };
+}
 
 function setUploadState(delta) {
   uploadingPhotos = Math.max(0, uploadingPhotos + delta);
@@ -101,8 +124,18 @@ function submit(target, action) {
 }
 
 for (const btn of document.querySelectorAll('[data-close-modal]')) {
-  btn.onclick = () => find(btn.dataset.closeModal).close();
+  btn.onclick = () => {
+    const id = btn.dataset.closeModal;
+    if (id === 'product-modal' && productDirty && !window.confirm('Discard unsaved changes to this product?')) return;
+    if (id === 'settings-modal' && settingsDirty && !window.confirm('Discard unsaved brand settings?')) return;
+    find(id).close();
+  };
 }
+
+find('product-form').addEventListener('input', () => { productDirty = true; });
+find('product-form').addEventListener('change', () => { productDirty = true; });
+find('settings-form').addEventListener('input', () => { settingsDirty = true; });
+find('settings-form').addEventListener('change', () => { settingsDirty = true; });
 
 function renderBrandBar() {
   const bar = find('brand-bar');
@@ -162,6 +195,10 @@ function renderProductGrid() {
 
     const media = document.createElement('div');
     media.className = 'product-media';
+    media.setAttribute('role', 'button');
+    media.tabIndex = 0;
+    media.onclick = () => openProductModal(product);
+    media.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProductModal(product); } };
     const img = document.createElement('img');
     img.src = first.image || '/brand/shop-mark.svg';
     img.alt = product.name;
@@ -178,6 +215,10 @@ function renderProductGrid() {
     body.className = 'product-body';
     const titleWrap = document.createElement('div');
     titleWrap.className = 'product-title';
+    titleWrap.setAttribute('role', 'button');
+    titleWrap.tabIndex = 0;
+    titleWrap.onclick = () => openProductModal(product);
+    titleWrap.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProductModal(product); } };
     const h3 = document.createElement('h3');
     h3.textContent = product.name;
     const price = document.createElement('span');
@@ -214,6 +255,12 @@ function renderProductGrid() {
       label.append(radio, dot);
       swatches.append(label);
     });
+    if (product.variants.length > 8) {
+      const more = document.createElement('span');
+      more.className = 'swatch-more';
+      more.textContent = `+${product.variants.length - 8}`;
+      swatches.append(more);
+    }
     colours.append(legend, swatches);
 
     const actions = document.createElement('div');
@@ -333,6 +380,33 @@ function addVariantRow(variant) {
     };
   }
 
+  const recentSwatches = [...new Set(activeProducts.flatMap((p) => p.variants.map((v) => v.swatch)).filter((s) => /^#[0-9a-fA-F]{6}$/.test(s)))].slice(0, 10);
+  const recentBox = row.querySelector('.recent-colours');
+  if (recentSwatches.length) {
+    recentBox.hidden = false;
+    const label = document.createElement('span');
+    label.className = 'recent-colours-label';
+    label.textContent = 'Shop colours:';
+    const chips = recentSwatches.map((hex) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'recent-colour-chip';
+      chip.style.background = hex;
+      chip.title = hex.toUpperCase();
+      chip.setAttribute('aria-label', `Use colour ${hex}`);
+      chip.onclick = () => { applyHex(hex); productDirty = true; };
+      return chip;
+    });
+    recentBox.replaceChildren(label, ...chips);
+  }
+
+  const defaultRadio = row.querySelector('[data-default]');
+  defaultRadio.onchange = () => {
+    for (const r of find('modal-variants').children) {
+      r.dataset.main = r.querySelector('[data-default]')?.checked ? 'true' : 'false';
+    }
+  };
+
   imageInput.value = variant.image || '';
   const syncImg = () => {
     const val = imageInput.value.trim();
@@ -376,6 +450,8 @@ function addVariantRow(variant) {
 
 function openProductModal(product) {
   editingProduct = product;
+  productDirty = false;
+  clearProductGallery = false;
   const form = find('product-form');
   find('product-modal-title').textContent = product.name ? `Edit: ${product.name}` : 'New product';
   form.elements.name.value = product.name || '';
@@ -387,10 +463,18 @@ function openProductModal(product) {
   form.elements.hidden.checked = Boolean(product.hidden);
   find('modal-delete').hidden = !product.revision;
   find('modal-duplicate').hidden = !product.revision;
+  const galleryCount = (product.gallery?.length || 0) + product.variants.reduce((sum, v) => sum + (v.gallery?.length || 0), 0);
+  const galleryBox = find('modal-gallery-box');
+  galleryBox.hidden = galleryCount === 0;
+  find('modal-gallery-info').textContent = `${galleryCount} detail gallery photo${galleryCount === 1 ? '' : 's'} attached to product page.`;
   const container = find('modal-variants');
   container.replaceChildren();
   product.variants.forEach(addVariantRow);
-  container.firstElementChild?.querySelector('[data-default]')?.setAttribute('checked', '');
+  const firstRow = container.firstElementChild;
+  if (firstRow) {
+    firstRow.querySelector('[data-default]')?.setAttribute('checked', '');
+    firstRow.dataset.main = 'true';
+  }
   find('product-modal').showModal();
 }
 
@@ -413,6 +497,17 @@ find('modal-clear-images').onclick = () => {
     row.querySelector('[name=image]').value = '';
     row.querySelector('img').src = '/brand/shop-mark.svg';
   }
+  clearProductGallery = true;
+  find('modal-gallery-box').hidden = true;
+  productDirty = true;
+};
+
+find('modal-clear-gallery').onclick = () => {
+  if (!window.confirm('Clear all extra detail gallery photos for this product? Click Save product afterwards.')) return;
+  clearProductGallery = true;
+  find('modal-gallery-box').hidden = true;
+  productDirty = true;
+  notice.textContent = 'Detail gallery cleared. Click Save product to apply.';
 };
 
 find('modal-duplicate').onclick = () => {
@@ -442,6 +537,7 @@ submit(find('product-form'), async () => {
   const ordered = Array.from(find('modal-variants').children);
   const chosen = ordered.find((row) => row.querySelector('[data-default]')?.checked);
   if (chosen) ordered.unshift(...ordered.splice(ordered.indexOf(chosen), 1));
+  const existingVariants = new Map((editingProduct.variants || []).map((v) => [v.id, v]));
   const product = {
     ...editingProduct,
     id: editingProduct.id || (slugify(form.elements.name.value).slice(0, 46) || 'product') + '-' + crypto.randomUUID().slice(0, 8),
@@ -452,18 +548,24 @@ submit(find('product-form'), async () => {
     description: form.elements.description.value,
     available: form.elements.available.checked,
     hidden: form.elements.hidden.checked,
-    variants: ordered.map((row) => ({
-      id: row.dataset.id,
-      name: row.querySelector('[name=colour]').value,
-      swatch: row.querySelector('[name=swatch]').value,
-      image: row.querySelector('[name=image]').value.trim()
-    }))
+    ...(clearProductGallery ? { gallery: [] } : {}),
+    variants: ordered.map((row) => {
+      const prev = existingVariants.get(row.dataset.id);
+      return {
+        id: row.dataset.id,
+        name: row.querySelector('[name=colour]').value,
+        swatch: row.querySelector('[name=swatch]').value,
+        image: row.querySelector('[name=image]').value.trim(),
+        ...(clearProductGallery ? { gallery: [] } : prev?.gallery ? { gallery: prev.gallery } : {})
+      };
+    })
   };
   const { product: saved } = await shopApi('PUT', { action: 'save-product', product });
   activeProducts = activeProducts.some((p) => p.id === saved.id)
     ? activeProducts.map((p) => p.id === saved.id ? saved : p)
     : [...activeProducts, saved];
   activeProducts.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  productDirty = false;
   find('product-modal').close();
   renderFilters();
   renderProductGrid();
@@ -471,6 +573,7 @@ submit(find('product-form'), async () => {
 });
 
 find('btn-brand-settings').onclick = () => {
+  settingsDirty = false;
   const form = find('settings-form');
   const merged = { ...activeShop, ...activeAppearance };
   for (const key of ['name', 'description', 'whatsapp', 'headline', 'banner', 'logo', 'cover']) {
@@ -516,6 +619,7 @@ submit(find('settings-form'), async () => {
   activeShop = result.shop;
   activeAppearance = result.appearance;
   shops = shops.map((s) => s.id === activeShop.id ? activeShop : s);
+  settingsDirty = false;
   find('settings-modal').close();
   renderBrandBar();
   renderActiveStorefront();
@@ -593,8 +697,8 @@ async function load() {
     const data = await request();
     shops = data.shops || [];
     owners = data.owners || [];
-    const allThree = ['maknoon-jamil', 'pop-and-petals', 'flawless-glow-co'].every((s) => shops.some((shop) => shop.slug === s));
-    if (platform && !allThree && !bootstrappedOnce) {
+    const onlyPlaceholder = shops.length === 0 || (shops.length === 1 && shops[0].slug === 'batiku');
+    if (platform && onlyPlaceholder && !bootstrappedOnce) {
       bootstrappedOnce = true;
       await request({ action: 'bootstrap-single-client' });
       return load();
@@ -612,7 +716,9 @@ async function load() {
       ownerAccess.elements.ownerId.replaceChildren(...owners.map((o) => new Option(o.email, o.id)));
       find('owner-summary').textContent = `Owner account: ${owners.map((o) => o.email).join(', ')}`;
     }
-    const targetSlug = activeShop?.slug || (shops.some((s) => s.slug === 'maknoon-jamil') ? 'maknoon-jamil' : shops[0]?.slug);
+    const targetSlug = activeShop?.slug
+      || (routeSlug && shops.some((s) => s.slug === routeSlug) ? routeSlug : null)
+      || (shops.some((s) => s.slug === 'maknoon-jamil') ? 'maknoon-jamil' : shops[0]?.slug);
     if (targetSlug) await selectShop(targetSlug);
     else { renderBrandBar(); renderActiveStorefront(); }
   } catch (error) {

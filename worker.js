@@ -29,7 +29,7 @@ export default {
         return publicShop({ request, env, params: { path: pathname.slice('/shops/'.length).replace(/\/$/, '').split('/') } });
       }
       if (/^\/manage\/[a-z0-9-]+\/?$/.test(pathname)) {
-        return env.ASSETS.fetch(new Request(new URL('/admin/', request.url), request));
+        return env.ASSETS.fetch(new Request(new URL('/manage/', request.url), request));
       }
       if (['/', '/index.html'].includes(pathname)) return portfolio({ request, env });
       if (pathname === '/sitemap.xml') return sitemap({ request, env });

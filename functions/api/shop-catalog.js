@@ -112,14 +112,14 @@ export async function onRequest({ request, env }) {
       return json({ url: '/shop-media/' + id }, 201);
     }
     if (input.action === 'clear-all-images') {
+      const appearance = await shopAppearance(db, shop.id);
       const existingProducts = await shopCatalog(db, shop.id);
-      const sourceProducts = shop.slug === 'maknoon-jamil' && !(await shopAppearance(db, shop.id)).customCatalog
+      const sourceProducts = shop.slug === 'maknoon-jamil' && !appearance.customCatalog
         ? withMaknoonPhotoBatch(existingProducts)
         : existingProducts;
       const statements = sourceProducts.map(({ revision, position, ...product }, index) => {
         const cleared = {
           ...product,
-          gallery: undefined,
           variants: product.variants.map(({ gallery, ...variant }) => ({ ...variant, image: '' }))
         };
         delete cleared.gallery;
@@ -130,7 +130,9 @@ export async function onRequest({ request, env }) {
           : db.prepare('INSERT INTO workspace_shop_products VALUES (?, ?, ?, 1, ?) ON CONFLICT DO NOTHING')
             .bind(shop.id, product.id, JSON.stringify(cleared), pos);
       });
-      if (statements.length) await db.batch(statements);
+      for (let i = 0; i < statements.length; i += 50) {
+        await db.batch(statements.slice(i, i + 50));
+      }
       await markCustomCatalog(db, shop.id);
       const updated = await shopCatalog(db, shop.id);
       return json({ ok: true, products: updated });

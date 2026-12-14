@@ -3,7 +3,7 @@ import { normalizeOrderNumber, readOrderNumber, saveOrderNumber } from '../../sr
 import { readCatalog, validateProduct } from '../../src/catalog/live.js';
 
 const cookie = '__Host-mj-admin';
-const sessionSeconds = 8 * 60 * 60;
+const sessionSeconds = 7 * 24 * 60 * 60;
 const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { ...headers, ...extra } });

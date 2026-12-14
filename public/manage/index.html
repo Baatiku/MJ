@@ -7,9 +7,9 @@
   <link rel="icon" href="/brand/shop-mark.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <title>Storefront admin</title>
-  <link rel="stylesheet" href="/styles/storefront.css?v=20261208e">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261208e">
-  <script type="module" src="/manage/workspaces.js?v=20261208e"></script>
+  <link rel="stylesheet" href="/styles/storefront.css?v=20261214a">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261214a">
+  <script type="module" src="/manage/workspaces.js?v=20261214a"></script>
 </head>
 <body>
 <main class="shell admin">
@@ -28,14 +28,24 @@
 
   <form id="platform-sign-in" class="panel" hidden>
     <h2>Admin sign-in</h2>
-    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+    <label>Password
+      <div class="password-field">
+        <input type="password" name="password" autocomplete="current-password" required>
+        <button type="button" class="toggle-password" aria-label="Show password">Show</button>
+      </div>
+    </label>
     <button type="submit" class="primary">Sign in</button>
   </form>
 
   <form id="sign-in" class="panel" hidden>
     <h2>Owner sign-in</h2>
     <label>Username or email <input name="identity" autocomplete="username" maxlength="254" required></label>
-    <label>Password <input name="password" type="password" autocomplete="current-password" minlength="14" maxlength="128" required></label>
+    <label>Password
+      <div class="password-field">
+        <input name="password" type="password" autocomplete="current-password" minlength="14" maxlength="128" required>
+        <button type="button" class="toggle-password" aria-label="Show password">Show</button>
+      </div>
+    </label>
     <button type="submit" class="primary">Sign in</button>
     <p><a href="/admin/">Admin password sign-in</a> · <a href="/setup/">Create a free storefront</a></p>
   </form>
@@ -107,8 +117,13 @@
           <button type="button" id="modal-add-colour">+ Add colour</button>
           <button type="button" id="modal-clear-images" class="danger">Remove all images</button>
         </div>
+        <div id="modal-gallery-box" class="gallery-box" hidden>
+          <p id="modal-gallery-info"></p>
+          <button type="button" id="modal-clear-gallery" class="danger">Clear detail gallery</button>
+        </div>
       </div>
       <div class="admin-modal-foot">
+        <button type="button" data-close-modal="product-modal">Cancel</button>
         <button type="button" id="modal-duplicate" hidden>Duplicate</button>
         <button type="button" id="modal-delete" class="danger" hidden>Delete</button>
         <button type="submit" id="modal-save" class="primary">Save product</button>
@@ -138,6 +153,7 @@
         <label class="check"><input type="checkbox" name="published"> Publish storefront</label>
       </div>
       <div class="admin-modal-foot">
+        <button type="button" data-close-modal="settings-modal">Cancel</button>
         <button type="button" id="settings-delete-shop" class="danger">Delete brand</button>
         <button type="submit" id="settings-save" class="primary">Save brand settings</button>
       </div>
@@ -158,6 +174,7 @@
         <label>Public WhatsApp number <input name="whatsapp" type="tel" placeholder="+234…"></label>
       </div>
       <div class="admin-modal-foot">
+        <button type="button" data-close-modal="new-shop-modal">Cancel</button>
         <button type="submit" class="primary">Create storefront</button>
       </div>
     </form>
@@ -204,6 +221,7 @@
               <input name="hex" type="text" maxlength="7" pattern="#[0-9a-fA-F]{6}" placeholder="#304238" aria-label="Hex colour code">
               <button type="button" data-eyedropper hidden>Pick from photo</button>
             </div>
+            <div class="recent-colours" hidden></div>
           </label>
           <details class="colour-hsl-box">
             <summary>Explore shades (Hue / Saturation / Lightness)</summary>

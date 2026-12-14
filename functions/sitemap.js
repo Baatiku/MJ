@@ -1,6 +1,6 @@
 import { sitemapXml, curatedSitemapShops } from '../src/lib/sitemap.js';
 import { readCatalog } from '../src/catalog/live.js';
-import { shopCatalog } from './api/shop-catalog.js';
+import { shopAppearance, shopCatalog } from './api/shop-catalog.js';
 import { withMaknoonPhotoBatch } from '../src/catalog/maknoon-photo-batch.js';
 
 export async function onRequestGet({ request, env }) {
@@ -15,11 +15,12 @@ export async function onRequestGet({ request, env }) {
         const slug = curated.home.split('/')[1];
         const shop = stored.get(slug);
         if (shop?.published === 0) continue;
-        const catalog = shop ? await shopCatalog(env.CATALOG_DB, shop.id)
-          : slug === 'maknoon-jamil' ? await readCatalog(env.CATALOG_DB) : curated.catalog;
+        const [catalog, appearance] = shop
+          ? await Promise.all([shopCatalog(env.CATALOG_DB, shop.id), shopAppearance(env.CATALOG_DB, shop.id)])
+          : [slug === 'maknoon-jamil' ? await readCatalog(env.CATALOG_DB) : curated.catalog, {}];
         // The historic empty Flawless Glow draft serves the static collection.
         shops.push({ home: curated.home, catalog: slug === 'flawless-glow-co' && !catalog.length ? curated.catalog
-          : slug === 'maknoon-jamil' ? withMaknoonPhotoBatch(catalog) : catalog });
+          : slug === 'maknoon-jamil' && !appearance.customCatalog ? withMaknoonPhotoBatch(catalog) : catalog });
       }
       for (const shop of results) {
         if (!shop.published || ['maknoon-jamil', 'pop-and-petals', 'flawless-glow-co'].includes(shop.slug)) continue;
