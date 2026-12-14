@@ -7,9 +7,9 @@
   <link rel="icon" href="/brand/shop-mark.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <title>Storefront admin</title>
-  <link rel="stylesheet" href="/styles/storefront.css?v=20261214a">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261214a">
-  <script type="module" src="/manage/workspaces.js?v=20261214a"></script>
+  <link rel="stylesheet" href="/styles/storefront.css?v=20261214b">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261214b">
+  <script type="module" src="/manage/workspaces.js?v=20261214b"></script>
 </head>
 <body>
 <main class="shell admin">
@@ -20,11 +20,11 @@
     </div>
     <div id="header-actions" class="admin-header-links" hidden>
       <a id="view-live" href="/" target="_blank" rel="noopener">View live site ↗</a>
-      <button id="open-account" type="button">Account</button>
+      <button id="open-account" type="button">Account &amp; logs</button>
       <button id="sign-out" type="button">Sign out</button>
     </div>
   </header>
-  <p id="notice" role="status"></p>
+  <div id="notice" role="status" aria-live="polite"></div>
 
   <form id="platform-sign-in" class="panel" hidden>
     <h2>Admin sign-in</h2>
@@ -80,19 +80,52 @@
           <button type="button" id="btn-brand-settings">Edit brand settings</button>
           <button type="button" id="btn-toggle-publish">Publish</button>
           <button type="button" id="btn-clear-shop-images" class="danger">Remove all photos</button>
+          <button type="button" id="btn-reorder-mode">Reorder</button>
           <a id="hero-view-link" class="contact" href="/" target="_blank" rel="noopener">Open storefront ↗</a>
         </div>
+        <details class="catalog-tools">
+          <summary>Backup, import &amp; bulk tools</summary>
+          <div class="admin-actions">
+            <button type="button" id="btn-export-json">Export JSON</button>
+            <button type="button" id="btn-export-csv">Export CSV</button>
+            <label class="import-label">Import JSON <input type="file" id="input-import-json" accept="application/json,.json" hidden></label>
+            <button type="button" id="btn-select-mode">Select multiple</button>
+          </div>
+        </details>
       </div>
 
       <div class="admin-toolbar">
         <div id="category-filters" class="filters" role="group" aria-label="Filter products"></div>
-        <input id="product-search" type="search" placeholder="Search products…">
+        <div class="toolbar-controls">
+          <input id="product-search" type="search" placeholder="Search products…">
+          <select id="product-sort" aria-label="Sort products">
+            <option value="position">Order: Default</option>
+            <option value="name">Name: A–Z</option>
+            <option value="price-asc">Price: Low–High</option>
+            <option value="price-desc">Price: High–Low</option>
+            <option value="hidden">Hidden first</option>
+          </select>
+        </div>
       </div>
 
-      <p class="collection-note" id="product-count"></p>
+      <div id="bulk-bar" class="bulk-bar" hidden>
+        <span id="bulk-count">0 selected</span>
+        <button type="button" id="bulk-select-all">Select all</button>
+        <button type="button" data-bulk="show">Show</button>
+        <button type="button" data-bulk="hide">Hide</button>
+        <button type="button" data-bulk="available">In stock</button>
+        <button type="button" data-bulk="unavailable">Sold out</button>
+        <button type="button" id="bulk-category">Move category</button>
+        <button type="button" data-bulk="delete" class="danger">Delete</button>
+        <button type="button" id="bulk-cancel">Done</button>
+      </div>
+
+      <p class="collection-note" id="product-count" aria-live="polite"></p>
       <div id="product-grid" class="product-grid"></div>
     </section>
   </section>
+
+  <button type="button" id="mobile-fab" class="mobile-fab primary" hidden aria-label="Add product">+ Add</button>
 
   <!-- Product Editor Modal -->
   <dialog id="product-modal" class="admin-modal">
@@ -102,14 +135,25 @@
     </div>
     <form id="product-form">
       <div class="admin-modal-body">
+        <div id="modal-product-link" class="product-link-bar" hidden>
+          <span id="modal-slug-text"></span>
+          <div class="admin-actions">
+            <button type="button" id="modal-copy-link">Copy link</button>
+            <a id="modal-open-link" href="/" target="_blank" rel="noopener">Open ↗</a>
+          </div>
+        </div>
         <div class="admin-fields">
           <label>Product title <input name="name" required maxlength="100"></label>
+          <label>Category <input name="category" list="category-suggestions" required maxlength="50" placeholder="abaya"></label>
+          <datalist id="category-suggestions"></datalist>
           <label>Price in ₦ <input name="price" type="number" min="0" max="100000000" step="1" placeholder="Ask on WhatsApp"><small>Leave blank to show Ask on WhatsApp.</small></label>
-          <label>Category <input name="category" required maxlength="50" placeholder="abaya"></label>
+          <label>Compare-at price in ₦ <input name="compareAtPrice" type="number" min="0" max="100000000" step="1" placeholder="Optional original price"><small>Shown struck through if higher than price.</small></label>
           <label>Display order <input name="position" type="number" min="0" max="100000" step="1" value="0"></label>
+          <div class="check-group">
+            <label class="check"><input type="checkbox" name="available"> Available to order</label>
+            <label class="check"><input type="checkbox" name="hidden"> Hide from storefront</label>
+          </div>
           <label class="wide">Description <textarea name="description" required maxlength="450"></textarea></label>
-          <label class="check"><input type="checkbox" name="available"> Available to order</label>
-          <label class="check"><input type="checkbox" name="hidden"> Hide from storefront</label>
         </div>
         <h3>Colours &amp; photos</h3>
         <div id="modal-variants"></div>
@@ -117,9 +161,15 @@
           <button type="button" id="modal-add-colour">+ Add colour</button>
           <button type="button" id="modal-clear-images" class="danger">Remove all images</button>
         </div>
-        <div id="modal-gallery-box" class="gallery-box" hidden>
-          <p id="modal-gallery-info"></p>
-          <button type="button" id="modal-clear-gallery" class="danger">Clear detail gallery</button>
+        <div id="modal-gallery-box" class="gallery-box">
+          <div class="gallery-box-head">
+            <p id="modal-gallery-info">Detail gallery photos (0)</p>
+            <div class="admin-actions">
+              <label class="upload-btn">+ Add gallery photos <input type="file" id="modal-gallery-upload" accept="image/*" multiple hidden></label>
+              <button type="button" id="modal-clear-gallery" class="danger" hidden>Clear gallery</button>
+            </div>
+          </div>
+          <div id="modal-gallery-thumbs" class="gallery-thumbs"></div>
         </div>
       </div>
       <div class="admin-modal-foot">
@@ -141,15 +191,42 @@
       <div class="admin-modal-body">
         <label>Shop name <input name="name" maxlength="100" required></label>
         <label>Description <textarea name="description" maxlength="300"></textarea></label>
-        <label>Customer WhatsApp number <input name="whatsapp" type="tel" maxlength="40" placeholder="+234 802 251 9062"></label>
+        <label>Customer WhatsApp number
+          <div class="colour-picker-row">
+            <input name="whatsapp" type="tel" maxlength="40" placeholder="+234 802 251 9062">
+            <a id="settings-wa-test" href="#" target="_blank" rel="noopener" hidden>Test ↗</a>
+          </div>
+        </label>
         <label>Headline <input name="headline" maxlength="100"></label>
         <label>Banner text <input name="banner" maxlength="120"></label>
-        <label>Accent colour <input name="accent" type="color" value="#875749"></label>
-        <label>Logo URL <input name="logo" maxlength="500"></label>
-        <label>Upload logo <input type="file" data-shop-photo="logo" accept="image/*"></label>
-        <label>Cover photo URL <input name="cover" maxlength="500"></label>
-        <label>Upload cover photo <input type="file" data-shop-photo="cover" accept="image/*"></label>
-        <label>Category display names <textarea name="categoryLabels" placeholder="abaya = Abayas"></textarea><small>One per line: slug = Display Name</small></label>
+        <label class="check"><input type="checkbox" name="bannerEnabled" checked> Show announcement banner</label>
+        <label>Accent colour
+          <div class="colour-picker-row">
+            <input name="accent" type="color" value="#875749">
+            <span id="settings-accent-preview" class="accent-pill">Preview</span>
+          </div>
+        </label>
+        <div class="shop-media-field">
+          <label>Logo URL <input name="logo" maxlength="500"></label>
+          <div class="shop-media-preview-row">
+            <img id="settings-logo-preview" src="/brand/shop-mark.svg" alt="" width="48" height="48">
+            <label class="upload-btn">Upload logo <input type="file" data-shop-photo="logo" accept="image/*" hidden></label>
+            <button type="button" id="settings-clear-logo">Remove</button>
+          </div>
+        </div>
+        <div class="shop-media-field">
+          <label>Cover photo URL <input name="cover" maxlength="500"></label>
+          <div class="shop-media-preview-row">
+            <img id="settings-cover-preview" src="/brand/shop-mark.svg" alt="" width="64" height="48">
+            <label class="upload-btn">Upload cover <input type="file" data-shop-photo="cover" accept="image/*" hidden></label>
+            <button type="button" id="settings-clear-cover">Remove</button>
+          </div>
+        </div>
+        <div>
+          <label>Category display names</label>
+          <div id="settings-cat-rows" class="cat-rows"></div>
+          <button type="button" id="settings-add-cat">+ Add category label</button>
+        </div>
         <label class="check"><input type="checkbox" name="published"> Publish storefront</label>
       </div>
       <div class="admin-modal-foot">
@@ -180,13 +257,20 @@
     </form>
   </dialog>
 
-  <!-- Account Modal -->
+  <!-- Account & Logs Modal -->
   <dialog id="account-modal" class="admin-modal">
     <div class="admin-modal-head">
-      <h2>Account &amp; access</h2>
+      <h2>Account, security &amp; activity</h2>
       <button type="button" data-close-modal="account-modal" aria-label="Close">✕</button>
     </div>
     <div class="admin-modal-body">
+      <div id="platform-tools-box" hidden>
+        <h3>Platform tools</h3>
+        <div class="admin-actions">
+          <button type="button" id="btn-restore-brands">Restore default 3 brands</button>
+          <button type="button" id="btn-signout-all" class="danger">Sign out all devices</button>
+        </div>
+      </div>
       <form id="owner-access" hidden>
         <h3>Owner login &amp; password</h3>
         <p id="owner-summary"></p>
@@ -206,14 +290,41 @@
         <button type="submit">Create invite link</button>
         <label id="invite-result" hidden>Private link <input name="link" type="url" readonly></label>
       </form>
+      <div>
+        <h3>Recent activity</h3>
+        <ul id="audit-log-list" class="audit-log-list"></ul>
+      </div>
     </div>
   </dialog>
 
+  <!-- Inline Re-auth Modal (preserves unsaved edits on 401 expiry) -->
+  <dialog id="reauth-modal" class="admin-modal">
+    <div class="admin-modal-head">
+      <h2>Session expired — sign in to continue</h2>
+      <button type="button" data-close-modal="reauth-modal" aria-label="Close">✕</button>
+    </div>
+    <form id="reauth-form">
+      <div class="admin-modal-body">
+        <p>Your open edits are still safe. Enter your admin password to resume saving.</p>
+        <label>Admin password <input type="password" name="password" autocomplete="current-password" required></label>
+      </div>
+      <div class="admin-modal-foot">
+        <button type="button" data-close-modal="reauth-modal">Cancel</button>
+        <button type="submit" class="primary">Resume session</button>
+      </div>
+    </form>
+  </dialog>
+
   <template id="modal-variant-tpl">
-    <div class="variant-editor">
-      <img alt="" width="85" height="85" loading="lazy">
+    <div class="variant-editor" data-dropzone>
+      <div class="variant-thumb-wrap">
+        <img alt="" width="85" height="85" loading="lazy">
+        <span class="upload-status" hidden>Uploading…</span>
+        <button type="button" class="retry-upload" data-retry hidden>Retry</button>
+      </div>
       <div class="admin-fields">
         <label>Colour name <input name="colour" required maxlength="60"></label>
+        <label class="check"><input type="checkbox" name="variantAvailable" checked> Colour in stock</label>
         <div class="wide">
           <label>Colour picker (unlimited)
             <div class="colour-picker-row">
@@ -232,7 +343,7 @@
             </div>
           </details>
         </div>
-        <label class="wide">Photo URL <input name="image" maxlength="500" placeholder="Upload a photo or paste an HTTPS URL"></label>
+        <label class="wide">Photo URL <input name="image" maxlength="500" placeholder="Drop, paste, upload a photo, or paste HTTPS URL"></label>
         <div class="wide variant-photo-actions">
           <label>Upload photo <input type="file" accept="image/*"></label>
           <button type="button" data-clear-photo>Remove photo</button>

@@ -10,7 +10,7 @@ export function productCard(product, origin, number, brand = {}) {
       <img src="${html(first.image || '/brand/shop-mark.svg')}" alt="${html(product.name)}${first.id === 'pictured' ? '' : ' in ' + html(first.name)}" width="512" height="512" loading="lazy" decoding="async">
     </a>
     <div class="product-body">
-      <div class="product-title"><h3>${html(product.name)}</h3>${product.price === null ? '' : `<span>${formatNaira(product.price)}</span>`}</div>
+      <div class="product-title"><h3>${html(product.name)}</h3>${product.price === null ? '' : `<span>${product.compareAtPrice && product.compareAtPrice > product.price ? `<s class="compare-price">${formatNaira(product.compareAtPrice)}</s> ` : ''}${formatNaira(product.price)}</span>`}</div>
       <p class="description">${html(product.description)}</p>
       <fieldset class="colours" hidden>
         <legend>${html(brand.optionsLabel || 'Colour')} <span data-selected aria-live="polite">${html(first.name)}</span></legend>

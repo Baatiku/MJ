@@ -46,6 +46,7 @@ export function validateProduct(input, { workspace = false } = {}) {
       typeof input.hidden !== 'boolean' || typeof input.available !== 'boolean' ||
       !Number.isSafeInteger(input.revision) || input.revision < 0 ||
       !(input.price === null || Number.isSafeInteger(input.price) && input.price >= 0 && input.price <= 100000000) ||
+      !(input.compareAtPrice === undefined || input.compareAtPrice === null || Number.isSafeInteger(input.compareAtPrice) && input.compareAtPrice >= 0 && input.compareAtPrice <= 100000000) ||
       !Array.isArray(input.variants) || input.variants.length < 1 || input.variants.length > 32) {
     throw new Error('Check the product details and keep between 1 and 32 colours.');
   }
@@ -57,13 +58,18 @@ export function validateProduct(input, { workspace = false } = {}) {
     }
     ids.add(variant.id);
     const gallery = Array.isArray(variant.gallery) && variant.gallery.length <= 8 && variant.gallery.every((url) => imageUrl(url, workspace)) ? variant.gallery : [];
+    const variantAvailable = variant.available === false ? false : undefined;
     return { id: variant.id, name: variant.name.trim(), swatch: variant.swatch, image: variant.image,
+      ...(variantAvailable === false ? { available: false } : {}),
       ...(gallery.length ? { gallery } : {}) };
   });
   const { id, category, price, available, hidden } = input;
+  const compareAtPrice = Number.isSafeInteger(input.compareAtPrice) && (price === null || input.compareAtPrice > price)
+    ? input.compareAtPrice : null;
   const gallery = Array.isArray(input.gallery) && input.gallery.length <= 12 && input.gallery.every((url) => imageUrl(url, workspace))
     ? input.gallery : [];
   return { id, category, price, available, hidden, colourEdition, name: input.name.trim(), description: input.description.trim(), variants,
+    ...(compareAtPrice !== null ? { compareAtPrice } : {}),
     ...(input.maknoonPolicyEdition === maknoonPolicyEdition ? { maknoonPolicyEdition } : {}),
     ...(input.dressColourEdition === dressColourEdition ? { dressColourEdition } : {}),
     ...(input.abayaColourEdition === abayaColourEdition ? { abayaColourEdition } : {}),

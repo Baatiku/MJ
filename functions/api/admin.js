@@ -49,8 +49,11 @@ export async function onRequest({ request, env }) {
         ON CONFLICT(bucket) DO UPDATE SET
         attempts = CASE WHEN expires <= ? THEN 1 ELSE attempts + 1 END,
         expires = CASE WHEN expires <= ? THEN excluded.expires ELSE expires END
-        RETURNING attempts`).bind(bucket, now + 900, now, now).first();
-      if (limit.attempts > 8) return json({ error: 'Too many attempts. Try again in 15 minutes.' }, 429);
+        RETURNING attempts, expires`).bind(bucket, now + 900, now, now).first();
+      if (limit.attempts > 8) {
+        const retryAfter = Math.max(1, (limit.expires || now + 900) - now);
+        return json({ error: `Too many attempts. Try again in ${Math.ceil(retryAfter / 60)} minutes.`, retryAfter }, 429, { 'Retry-After': String(retryAfter) });
+      }
       const { password } = await request.json();
       if (!await validPassword(password, env.ADMIN_PASSWORD)) return json({ error: 'Incorrect password.' }, 401);
       const token = hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -75,8 +78,10 @@ export async function onRequest({ request, env }) {
       return json({ products, orderNumber });
     }
     if (request.method === 'DELETE') {
-      await db.prepare('DELETE FROM admin_sessions WHERE token = ?').bind(hash).run();
-      return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
+      const all = new URL(request.url).searchParams.get('all') === '1';
+      if (all) await db.prepare('DELETE FROM admin_sessions').run();
+      else await db.prepare('DELETE FROM admin_sessions WHERE token = ?').bind(hash).run();
+      return json({ ok: true, revokedAll: all }, 200, { 'Set-Cookie': sessionCookie('', 0) });
     }
     if (request.method === 'PUT') {
       const input = await request.json();

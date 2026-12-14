@@ -14,7 +14,7 @@ test('Cloudflare calls the Worker for all three curated brands before static ass
 
 test('D1 owner invites are single-use and storefront writes are isolated', async (t) => {
   const sql = new DatabaseSync(':memory:');
-  for (const file of ['0001_catalog.sql', '0002_workspaces.sql', '0003_shop_catalogs.sql']) {
+  for (const file of ['0001_catalog.sql', '0002_workspaces.sql', '0003_shop_catalogs.sql', '0004_admin_audit_log.sql']) {
     sql.exec(readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8'));
   }
   const db = {
@@ -266,7 +266,7 @@ test('D1 owner invites are single-use and storefront writes are isolated', async
 
 test('single-client platform admin can bootstrap all 3 brands, clear images, edit titles/colours, and manage shops', async () => {
   const sql = new DatabaseSync(':memory:');
-  for (const file of ['0001_catalog.sql', '0002_workspaces.sql', '0003_shop_catalogs.sql']) {
+  for (const file of ['0001_catalog.sql', '0002_workspaces.sql', '0003_shop_catalogs.sql', '0004_admin_audit_log.sql']) {
     sql.exec(readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8'));
   }
   const db = {
@@ -418,5 +418,51 @@ test('single-client platform admin can bootstrap all 3 brands, clear images, edi
   const clearedPublicHtml = await (await callR2('/maknoon-jamil/')).text();
   assert.ok(!clearedPublicHtml.includes('src=""'));
   assert.ok(clearedPublicHtml.includes('/brand/shop-mark.svg'));
+
+  // Verify orphaned R2 media was pruned after clear-all-images
+  assert.equal(r2Store.size, 0);
+
+  // Verify compareAtPrice, variant.available, bulk-products, reorder-products, import-catalog, and auditLog
+  const bulkTargetIds = reloadedAfterSave.products.slice(2, 4).map((p) => p.id);
+  const bulkHide = await callR2('/api/shop-catalog?shop=maknoon-jamil', {
+    action: 'bulk-products', ids: bulkTargetIds, operation: 'hide'
+  }, admin, 'PUT');
+  assert.equal(bulkHide.status, 200);
+  const bulkData = await bulkHide.json();
+  assert.ok(bulkTargetIds.every((id) => bulkData.products.find((p) => p.id === id)?.hidden === true));
+
+  const reordered = await callR2('/api/shop-catalog?shop=maknoon-jamil', {
+    action: 'reorder-products',
+    order: [{ id: bulkTargetIds[1], position: 0 }, { id: bulkTargetIds[0], position: 10 }]
+  }, admin, 'PUT');
+  assert.equal(reordered.status, 200);
+
+  const imported = await callR2('/api/shop-catalog?shop=maknoon-jamil', {
+    action: 'import-catalog',
+    products: [{
+      id: 'imported-silk-abaya',
+      name: 'Imported Silk Abaya',
+      description: 'Imported via JSON backup.',
+      category: 'abaya',
+      price: 45000,
+      compareAtPrice: 55000,
+      available: true,
+      hidden: false,
+      variants: [{ id: 'pearl', name: 'Pearl', swatch: '#EAE6DF', image: '', available: false }]
+    }]
+  }, admin, 'PUT');
+  assert.equal(imported.status, 200);
+  const importedHtml = await (await callR2('/maknoon-jamil/')).text();
+  assert.ok(importedHtml.includes('Imported Silk Abaya'));
+  assert.ok(importedHtml.includes('compare-price'));
+
+  const catalogWithLog = await (await callR2('/api/shop-catalog?shop=maknoon-jamil', null, admin)).json();
+  assert.ok(Array.isArray(catalogWithLog.auditLog) && catalogWithLog.auditLog.length >= 3);
+
+  // Verify DELETE /api/admin?all=1 revokes all admin sessions
+  const secondAdmin = session(await call('/api/admin', { password: env.ADMIN_PASSWORD }));
+  const revokeAll = await call('/api/admin?all=1', null, admin, 'DELETE');
+  assert.equal(revokeAll.status, 200);
+  assert.equal((await call('/api/workspaces?platform=1', null, secondAdmin)).status, 401);
   sql.close();
 });
